@@ -25,6 +25,8 @@ Use the audit commands as evidence gates:
 | After structural edits | `codedna verify .` | Exit 1 means review evidence, run `codedna refresh .`, then verify again. Never overwrite semantic `rules:`. |
 | Automation/CI | add `--json` | Parse stable structured fields. Exit 0 passes; exit 1 reports actionable findings. |
 
+`codedna verify . --changed --review-rules` scopes the report to files changed since `HEAD` (or `--base <ref>`) and adds `rules_review` warnings when a file's code is newer than its `rules:`/`agent:` lines: re-read the rules and append an `agent:` line to confirm them.
+
 `verify` proves structural consistency only (`exports:` and `used_by:`); it does not certify that natural-language `rules:` are semantically true.
 
 ## Writing new files

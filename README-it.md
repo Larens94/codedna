@@ -129,7 +129,7 @@ codedna refresh .                              # aggiorna exports + used_by (zer
 | `codedna update <path>` | Incrementale — annota solo i file senza header (salta quelli già annotati) |
 | `codedna refresh <path>` | Ricalcola `exports:` + `used_by:` via AST/tree-sitter. Zero costo LLM. Preserva `rules:`/`agent:`. |
 | `codedna check <path>` | Report di copertura. Exit code 1 se incompleto — funziona in CI. |
-| `codedna verify <path>` | Rileva drift in `exports:` e `used_by:`. Read-only; `--json` per CI. |
+| `codedna verify <path>` | Rileva drift in `exports:` e `used_by:`. Read-only; `--json` per CI. `--changed` / `--base <ref>` riporta solo i file modificati rispetto a un ref git (output a misura di PR su monorepo grandi). `--review-rules` avvisa quando il codice di un file è cambiato dopo l'ultima modifica a `rules:`/`agent:` (git blame, non fa mai fallire la build). |
 | `codedna impact <file-o-simbolo>` | Mostra regole e caller transitivi prima di modificare un contratto pubblico. |
 | `codedna doctor --path <root>` | Verifica manifesto, parser, hook, CI e configurazione locale. |
 | `codedna manifest <path>` | Genera la mappa `.codedna` del progetto (Livello 0): packages, depends_on, key_files |

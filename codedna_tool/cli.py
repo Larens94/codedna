@@ -18,12 +18,12 @@ scan_file handles 3 import patterns: (1) from .mod import X, (2) from . import X
 before falling back to pkg/__init__.py). All 3 were previously under-resolved.
 _parse_lang_header accepts BOTH single-line (// #) AND docblock (/** * */) headers.
 LiteLLM and provider SDKs must be imported only when LLM() is instantiated.
-agent:   gpt-5 | openai | 2026-08-20 | s_20260820_hardening | make source rewrites atomic, lock install-time manifest creation, and align session semantics
-gpt-5 | openai | 2026-08-20 | s_20260820_audit | expose read-only doctor, impact, and verify gates with human and JSON output
+agent:   gpt-5 | openai | 2026-08-20 | s_20260820_audit | expose read-only doctor, impact, and verify gates with human and JSON output
 gpt-5 | openai | 2026-08-20 | s_20260820_adoption | add explicit Codex and Aider installers and prevent AGENTS.md from implying OpenCode hooks
 gpt-5 | openai | 2026-08-21 | s_20260821_axl | route refresh through native AXL frame parsing without comment rewrites
 gpt-5 | openai | 2026-08-27 | s_20260827_header_parser | delegate all comment headers to the canonical parser and lazy-load LLM provider SDKs
 claude-opus | anthropic | 2026-09-03 | s_20260903_refresh_body | refresh preserves Python docstring prose body and parses the raw slice
+claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | wire verify --changed/--base/--review-rules; summary counts errors and warnings separately
 AST for structure (exports, used_by, candidates). Python only.
 LLM only for semantic content (rules:, function Rules:).
 Language adapters for non-Python files (TypeScript, Go, …) via languages/ package.
@@ -3487,6 +3487,12 @@ def main():
     verify_p.add_argument("--extensions", nargs="*", default=None, metavar="EXT")
     verify_p.add_argument("--exclude", nargs="*", default=[])
     verify_p.add_argument("--json", action="store_true", help="Emit stable machine-readable JSON")
+    verify_p.add_argument("--changed", action="store_true",
+                          help="Report only files changed since --base (plus used_by entries they affect)")
+    verify_p.add_argument("--base", default=None, metavar="REF",
+                          help="Git ref to diff against for --changed (default: HEAD; implies --changed)")
+    verify_p.add_argument("--review-rules", action="store_true",
+                          help="Warn when a file body changed after its rules:/agent: lines (git blame; never fails)")
 
     impact_p = subs.add_parser(
         "impact", help="Show transitive dependants and rules for a file or symbol",
@@ -3543,8 +3549,11 @@ def main():
             print(f"Error: {root} does not exist", file=sys.stderr)
             return 2
         if args.command == "verify":
-            report = verify_repository(root, args.extensions,
-                                       list(args.exclude) + _read_codedna_excludes(root))
+            report = verify_repository(
+                root, args.extensions, list(args.exclude) + _read_codedna_excludes(root),
+                changed_base=(args.base or "HEAD") if (args.changed or args.base) else None,
+                review_rules=args.review_rules,
+            )
         elif args.command == "impact":
             report = impact_report(root, args.query, args.extensions,
                                    list(args.exclude) + _read_codedna_excludes(root))
@@ -3558,8 +3567,12 @@ def main():
             for issue in report["issues"]:
                 print(f"{issue['severity'].upper():7s} {issue['code']:16s} {issue['path']}")
                 print(f"        {issue['evidence']}")
-            print("OK — structural annotations are current" if report["ok"]
-                  else f"STALE — {len(report['issues'])} issue(s) found; run `codedna refresh {root}` after review")
+            int_errors = sum(1 for issue in report["issues"] if issue["severity"] == "error")
+            int_warnings = len(report["issues"]) - int_errors
+            str_scope = f" (changed since {report['changed_base']})" if "changed_base" in report else ""
+            str_warn = f"; {int_warnings} warning(s) to review" if int_warnings else ""
+            print(f"OK — structural annotations are current{str_scope}{str_warn}" if report["ok"]
+                  else f"STALE — {int_errors} issue(s) found{str_scope}{str_warn}; run `codedna refresh {root}` after review")
         elif args.command == "impact":
             print(f"CodeDNA Impact — {args.query}")
             if not report["matches"]:

@@ -132,7 +132,7 @@ The no-LLM path requires no model API key. Languages are auto-detected: Python, 
 | `codedna update <path>` | Incremental — only annotates files without headers (skips already annotated) |
 | `codedna refresh <path>` | Recalculate `exports:` + `used_by:` via AST/tree-sitter. Zero LLM cost. Preserves `rules:`/`agent:`. |
 | `codedna check <path>` | Coverage report. Exit code 1 if incomplete — works in CI. |
-| `codedna verify <path>` | Detect stale `exports:` and `used_by:` with evidence. Read-only; `--json` for CI. |
+| `codedna verify <path>` | Detect stale `exports:` and `used_by:` with evidence. Read-only; `--json` for CI. `--changed` / `--base <ref>` reports only files changed since a git ref (PR-sized output on large monorepos). `--review-rules` warns when a file's code changed after its `rules:`/`agent:` lines were last touched (git blame, never fails the build). |
 | `codedna impact <file-or-symbol>` | Show matching rules and transitive callers before editing. Read-only. |
 | `codedna doctor --path <root>` | Diagnose manifest, adapters, hooks, CI, and lock configuration. Read-only. |
 | `codedna manifest <path>` | Generate `.codedna` project map (Level 0): packages, depends_on, key_files |

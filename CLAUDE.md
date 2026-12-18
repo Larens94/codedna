@@ -19,6 +19,7 @@ This project uses the **CodeDNA** in-source communication protocol. Follow these
 - Onboarding: run `codedna doctor --path .`; resolve errors before editing.
 - Before public changes: run `codedna impact <file-or-symbol> --path .`; read matching rules and relevant affected callers.
 - After structural edits: run `codedna verify .`. Exit 1 means review evidence, run `codedna refresh .`, then verify again.
+- Before committing: run `codedna verify . --changed --review-rules`. A `rules_review` warning means the code changed after `rules:`/`agent:` were last touched — re-read the rules, fix them if needed, and append your `agent:` line.
 - Use `--json` in automation. `verify` proves structural fields only, never semantic truth of `rules:`.
 
 ## Writing new files

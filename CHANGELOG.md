@@ -6,6 +6,12 @@ All notable changes to CodeDNA will be documented in this file.
 
 ### Added
 
+- **`codedna verify --changed` / `--base <ref>`** — reports only files changed since a git ref (merge-base aware, includes uncommitted and untracked files). Changed files get the full audit; unchanged files are checked only for `used_by:` entries that involve a changed file, so pre-existing drift elsewhere stays silent. Makes the gate adoptable on large repositories that cannot be cleaned up in one pass. The import graph is still built from a full scan — this narrows the report, not the scan time. JSON gains `changed_base` and `changed_files`.
+- **`codedna verify --review-rules`** — new `rules_review` warning when body lines of a file are newer (git blame, whitespace-insensitive) than its `rules:`/`agent:`/`message:` lines, i.e. the code was edited without anyone re-confirming the rules. Evidence names commits, dates and, for Python, the affected symbols. It is a review signal, not a claim that a rule is false; warnings never change the exit code. No stored hashes and no header format change — git is the only source.
+- `verify` JSON `ok` (and the exit code) now depends on error-severity issues only; outside a git work tree both flags degrade to a single `git_unavailable` warning.
+
+### Added
+
 - **CodeDNA Challenge (€200)** — bilingual rules, required `metrics.json` (languages + frameworks + size/files ≥25 + `install` + `setup.layout` + `bugs_reported`), optional file-localization metrics + optional judge-agent comparison, real-project bar (no toy sites), same-task control vs CodeDNA via two branches/checkouts/twin projects, copy-paste agent/judge prompts + task list, Meet presentation verification, docs site page + live public board (IT default) updated as valid PRs arrive. PR opens enrollment (no separate signup). Separate from historical SWE-bench benchmarks.
 
 ### Added

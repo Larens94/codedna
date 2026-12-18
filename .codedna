@@ -32,14 +32,6 @@ cross_cutting_patterns: {}
 agent_sessions:
   - agent: "gpt-5"
     provider: "openai"
-    date: "2026-08-21"
-    session_id: "s_20260821_axl"
-    task: "Add native AXL annotation frames"
-    changed: ["README-it.md","README.md","SPEC.md","codedna-plugin/README.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/languages/__init__.py","codedna_tool/languages/base.py","codedna_tool/languages/axl.py","docs/index.html","docs/install.html","docs/languages.md","tests/test_docs.py","tests/test_integration_langs.py","tests/test_language_adapters.py","tests/test_validator.py","tools/pre-commit","tools/validate_manifests.py"]
-    visited: [".codedna","AGENTS.md","README-it.md","README.md","SPEC.md","codedna-plugin/README.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/languages/__init__.py","codedna_tool/languages/base.py","codedna_tool/languages/axl.py","docs/index.html","docs/install.html","docs/languages.md","tests/test_docs.py","tests/test_integration_langs.py","tests/test_language_adapters.py","tests/test_validator.py","tools/pre-commit","tools/validate_manifests.py"]
-    message: "Implemented experimental native AXL opcode frames for module and symbol CodeDNA metadata across init, refresh, check, verify, validation, hooks, tests, and docs. Source preservation is covered; AX-IR and compiler propagation remain external AXL compiler responsibilities."
-  - agent: "gpt-5"
-    provider: "openai"
     date: "2026-08-27"
     session_id: "s_20260827_header_parser"
     task: "Unify header parsing and lazy-load LLM"
@@ -70,3 +62,11 @@ agent_sessions:
     changed: ["docs/linux-day.html"]
     visited: ["README.md","SPEC.md",".codedna","codedna_tool/audit.py"]
     message: "Self-contained looping HTML demo of an agent navigating a 10k-line file via CodeDNA annotations. Merged with origin/main; session re-appended after taking upstream .codedna."
+  - agent: "claude-fable-5-2"
+    provider: "anthropic"
+    date: "2026-12-18"
+    session_id: "s_20261218_scope"
+    task: "Add verify --changed scoping and --review-rules signal"
+    changed: ["codedna_tool/audit.py","codedna_tool/cli.py","tests/test_audit.py","README.md","README-it.md","CLAUDE.md","AGENTS.md","CHANGELOG.md"]
+    visited: [".codedna","README.md","codedna_tool/audit.py","codedna_tool/cli.py","tests/test_audit.py","tools/pre-commit","docs/benchmark.md","labs/benchmark/OPUS_4_7_BENCHMARK.md"]
+    message: "verify gained --changed/--base (report scoped to git-changed files) and --review-rules (git-blame warning when body is newer than rules:/agent:). Scan is still full: a per-file scan cache is the next step for very large repos. Pre-existing: 3 used_by_drift errors in examples/php-laravel and integrations/opencode-plugin; CI workflow has jobs: {}."

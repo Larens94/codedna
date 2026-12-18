@@ -1,14 +1,21 @@
 """audit.py — Verify CodeDNA drift, impact, and installation health without writes.
 
-exports: class AuditIssue | verify_repository(root, extensions, exclude) | impact_report(root, query, extensions, exclude) | doctor_report(root)
+exports: class AuditIssue | changed_files(project_root, base) | rules_review(project_root, rel) | verify_repository(root, extensions, exclude, changed_base, review_rules) | impact_report(root, query, extensions, exclude) | doctor_report(root)
 used_by: codedna_tool/cli.py → doctor_report, impact_report, verify_repository
          tests/test_audit.py → doctor_report, impact_report, verify_repository
 related: codedna_tool/cli.py — owns structural scanners and adapter registry
 rules:   Audit commands are strictly read-only and return structured data before rendering.
 Error severities determine exit codes; warnings never silently become errors.
+rules_review is a git-blame REVIEW SIGNAL (body newer than rules:/agent: lines) — it is always
+severity "warning" and must never be worded as "the rule is false".
+--changed narrows what is REPORTED, not what is scanned: the import graph still needs every file.
+Git is optional: outside a work tree emit one git_unavailable warning, never raise.
 agent:   gpt-5 | openai | 2026-08-20 | s_20260820_audit | implement structural verification, impact traversal, and installation diagnostics
 gpt-5 | openai | 2026-08-21 | s_20260821_axl | verify native AXL frames before comment-header fallback
+claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | add changed-file scoping and git-blame rules review signal to verify
 message: "Semantic rule truth is intentionally out of scope until evidence/schema exists."
+message: "@prev: still out of scope — rules_review only proves the body changed after rules:/agent: were last touched."
+message: "--changed still pays a full scan; a persisted per-file scan cache is the next step for million-line repos."
 """
 
 from __future__ import annotations
@@ -16,6 +23,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import re
+import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Optional
@@ -48,6 +56,170 @@ def _project_root(target: Path) -> Path:
         if (candidate / ".codedna").exists() or (candidate / ".git").exists():
             return candidate
     return start
+
+
+def _git(project_root: Path, *args: str) -> Optional[str]:
+    """Run one read-only git command; None means git cannot answer."""
+    try:
+        done = subprocess.run(["git", "-C", str(project_root), *args],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def changed_files(project_root: Path, base: str = "HEAD") -> Optional[set[str]]:
+    """Return project-relative paths changed since `base`, including uncommitted and untracked files.
+
+    Rules:   Compare against the merge-base so a PR branch reports only its own edits.
+             Deleted paths are included on purpose: headers that still declare them are stale.
+             Return None (not an empty set) when git cannot answer.
+    """
+    merge_base = _git(project_root, "merge-base", base, "HEAD")
+    str_ref_base = merge_base.strip() if merge_base and merge_base.strip() else base
+    diff = _git(project_root, "diff", "--name-only", "--relative", str_ref_base)
+    untracked = _git(project_root, "ls-files", "--others", "--exclude-standard")
+    if diff is None or untracked is None:
+        return None
+    return {line.strip() for line in (diff + untracked).splitlines() if line.strip()}
+
+
+_FIELD_LINE = re.compile(r"^\W*(exports|used_by|related|wiki|rules|agent|message):")
+_REVIEW_FIELDS = {"rules", "agent", "message"}
+_HEADER_SCAN_LINES = 200
+
+
+def _header_layout(lines: list[str], is_python: bool) -> tuple[set[int], int]:
+    """Return (1-based review line numbers, last header line) from raw source lines.
+
+    Rules:   Review lines are the rules:/agent:/message: blocks only. exports:/used_by: are
+             rewritten by `codedna refresh`, so they must not count as a human/agent review.
+    """
+    int_header_end = 0
+    if is_python:
+        try:
+            tree = ast.parse("\n".join(lines))
+            first = tree.body[0] if tree.body else None
+            if isinstance(first, ast.Expr) and isinstance(getattr(first, "value", None), ast.Constant):
+                int_header_end = first.end_lineno or 0
+        except SyntaxError:
+            int_header_end = 0
+    review: set[int] = set()
+    current: Optional[str] = None
+    last_field_line = 0
+    limit = int_header_end or min(len(lines), _HEADER_SCAN_LINES)
+    for number, line in enumerate(lines[:limit], start=1):
+        match = _FIELD_LINE.match(line)
+        if match:
+            current = match.group(1)
+        elif current and not re.search(r"\w", line):
+            # Rules: a line without any word character (blank, */, --}}, """) ends the field block.
+            current = None
+            continue
+        elif not current:
+            continue
+        last_field_line = number
+        if current in _REVIEW_FIELDS:
+            review.add(number)
+    return review, (int_header_end or last_field_line)
+
+
+def _blame(project_root: Path, rel: str) -> Optional[list[tuple[str, int]]]:
+    """Return (commit, committer_time) per line using whitespace-insensitive blame."""
+    out = _git(project_root, "blame", "-w", "--porcelain", "--", rel)
+    if out is None:
+        return None
+    times: dict[str, int] = {}
+    per_line: list[str] = []
+    current = ""
+    for line in out.splitlines():
+        if line.startswith("\t"):
+            per_line.append(current)
+        elif re.match(r"^[0-9a-f]{40} \d+ \d+", line):
+            current = line.split(" ", 1)[0]
+        elif line.startswith("committer-time "):
+            times[current] = int(line.split(" ", 1)[1])
+    return [(commit, times.get(commit, 0)) for commit in per_line]
+
+
+def _python_symbols_at(source: str, numbers: set[int]) -> list[str]:
+    """Name the top-level defs/classes (and methods) that contain the given lines."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    names: list[str] = []
+    def visit(nodes, prefix: str) -> None:
+        for node in nodes:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            span = range(node.lineno, (node.end_lineno or node.lineno) + 1)
+            if not any(number in span for number in numbers):
+                continue
+            if isinstance(node, ast.ClassDef):
+                before = len(names)
+                visit(node.body, f"{node.name}.")
+                if len(names) == before:
+                    names.append(node.name)
+            else:
+                names.append(prefix + node.name)
+    visit(tree.body, "")
+    return names
+
+
+def rules_review(project_root: Path, rel: str) -> Optional[str]:
+    """Return evidence when body lines are newer than the file's rules:/agent: lines, else None.
+
+    Rules:   A protocol-compliant edit appends an agent: line (or edits rules:) in the same
+             commit, so the header keeps pace with the body. Body commits that never touched
+             those lines mean nobody re-confirmed the rules — report that, never "rule is wrong".
+             Uncommitted lines blame to the all-zero commit: an unstaged body edit without a
+             matching header edit is reported too, which is what a pre-commit gate needs.
+    """
+    path = project_root / rel
+    try:
+        source = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    lines = source.splitlines()
+    review_numbers, int_header_end = _header_layout(lines, path.suffix == ".py")
+    if not review_numbers:
+        return None
+    blame = _blame(project_root, rel)
+    if blame is None or len(blame) < len(lines):
+        return None
+    set_commits_review = {blame[number - 1][0] for number in review_numbers}
+    int_time_review = max(blame[number - 1][1] for number in review_numbers)
+    # Rules: a commit that touched BOTH header and body is a reviewed commit — skip its lines.
+    stale = {
+        number: blame[number - 1]
+        for number in range(int_header_end + 1, len(lines) + 1)
+        if lines[number - 1].strip()
+        and blame[number - 1][0] not in set_commits_review
+        and blame[number - 1][1] > int_time_review
+    }
+    if not stale:
+        return None
+    from datetime import datetime, timezone
+
+    def label(commit: str, stamp: int) -> str:
+        if set(commit) == {"0"}:
+            return "uncommitted"
+        return f"{commit[:7]} {datetime.fromtimestamp(stamp, timezone.utc).date().isoformat()}"
+
+    review_commit = max(((blame[n - 1][1], blame[n - 1][0]) for n in review_numbers))
+    latest = max((stamp, commit) for commit, stamp in stale.values())
+    evidence = (
+        f"{len(stale)} body line(s) from {len({c for c, _ in stale.values()})} commit(s) are newer than "
+        f"rules:/agent: (last touched {label(review_commit[1], review_commit[0])}); "
+        f"latest body change {label(latest[1], latest[0])}"
+    )
+    if path.suffix == ".py":
+        symbols = _python_symbols_at(source, set(stale))
+        if symbols:
+            extra = f" (+{len(symbols) - 5} more)" if len(symbols) > 5 else ""
+            evidence += f"; symbols: {', '.join(symbols[:5])}{extra}"
+    return evidence + "; re-read rules: and append an agent: line to confirm"
 
 
 def _scan_repository(root: Path, extensions: Optional[list[str]], exclude: list[str]):
@@ -201,24 +373,57 @@ def _python_caller_imports(caller: Path, target_rel: str) -> bool:
     return False
 
 
+def _mentions(paths: set[str], changed: set[str]) -> set[str]:
+    """Keep the paths that name a changed file, accepting package-subroot suffix forms."""
+    return {
+        path for path in paths
+        if any(item == path or item.endswith("/" + path) for item in changed)
+    }
+
+
 def verify_repository(root: Path, extensions: Optional[list[str]] = None,
-                      exclude: Optional[list[str]] = None) -> dict[str, Any]:
+                      exclude: Optional[list[str]] = None,
+                      changed_base: Optional[str] = None,
+                      review_rules: bool = False) -> dict[str, Any]:
     """Compare declared structural fields with current source structure.
 
     Rules:   Verify exports and used_by only; never claim semantic rules are true.
              Every failure includes current and expected evidence and performs no writes.
+             changed_base: changed files get the full audit; unchanged files are audited only
+             for used_by entries that involve a changed file, so legacy drift stays silent.
+             review_rules adds warnings only; `ok` and the exit code depend on errors alone.
     """
     from codedna_tool.cli import _get_extension
 
     infos, used_by, normalized, selected = _scan_repository(root, extensions, exclude or [])
+    project_root = _project_root(root)
     issues: list[AuditIssue] = []
     files_checked = 0
+    changed: Optional[set[str]] = None
+    bool_git_missing = False
+    if changed_base is not None:
+        changed = changed_files(project_root, changed_base)
+        if changed is None:
+            bool_git_missing = True
+    if review_rules and not bool_git_missing and _git(project_root, "rev-parse", "--git-dir") is None:
+        bool_git_missing = True
+    if bool_git_missing:
+        # Rules: degrade to a full structural verify instead of silently checking nothing.
+        issues.append(AuditIssue("warning", "git_unavailable", ".",
+                                 "git could not answer; --changed/--review-rules were ignored"))
+        review_rules = False
     for rel in sorted(selected):
         info = infos[rel]
         extension = _get_extension(info.path)
         # Rules: coverage belongs to `codedna check`; verify only audits existing CodeDNA headers.
         if not info.has_codedna:
             continue
+        bool_is_changed = changed is None or rel in changed
+        if not bool_is_changed:
+            fields = _declared_fields(info, extension)
+            declared_touching = _mentions(_declared_caller_paths(_value(fields, "used_by")), changed)
+            if not declared_touching and not (set(used_by.get(rel, {})) & changed):
+                continue
         files_checked += 1
         fields = _declared_fields(info, extension)
         if not fields:
@@ -236,7 +441,7 @@ def verify_repository(root: Path, extensions: Optional[list[str]] = None,
             actual_names = _declared_export_names(" | ".join(info.exports))
             stale = declared_names - actual_names
             missing = actual_names - declared_names
-        if stale or missing:
+        if bool_is_changed and (stale or missing):
             issues.append(AuditIssue(
                 "error", "export_drift", rel,
                 f"stale={sorted(stale)!r}; missing={sorted(missing)!r}",
@@ -254,19 +459,31 @@ def verify_repository(root: Path, extensions: Optional[list[str]] = None,
         )
         stale_callers = declared_callers - actual_callers
         missing_callers = actual_callers - declared_callers
+        if not bool_is_changed:
+            stale_callers = _mentions(stale_callers, changed)
+            missing_callers &= changed
         if stale_callers or missing_callers:
             issues.append(AuditIssue(
                 "error", "used_by_drift", rel,
                 f"stale={sorted(stale_callers)!r}; missing={sorted(missing_callers)!r}",
             ))
-    return {
+        if review_rules and bool_is_changed and _value(fields, "rules").lower() not in {"", "none"}:
+            evidence = rules_review(project_root, rel)
+            if evidence:
+                issues.append(AuditIssue("warning", "rules_review", rel, evidence))
+    list_dict_issues = [issue.to_dict() for issue in issues]
+    report: dict[str, Any] = {
         "command": "verify",
         "root": str(root),
         "extensions": normalized,
         "files_checked": files_checked,
-        "issues": [issue.to_dict() for issue in issues],
-        "ok": not issues,
+        "issues": list_dict_issues,
+        "ok": not any(issue["severity"] == "error" for issue in list_dict_issues),
     }
+    if changed is not None:
+        report["changed_base"] = changed_base
+        report["changed_files"] = sorted(changed)
+    return report
 
 
 def impact_report(root: Path, query: str, extensions: Optional[list[str]] = None,
