@@ -11,6 +11,9 @@ All notable changes to CodeDNA will be documented in this file.
 
 ### Fixed
 
+- **`codedna verify` no longer fails right after `codedna init`.** Checked on fresh clones of nine popular repositories, it failed on all nine: it crashed on any Python file with a module-level `with` block (Flask, FastAPI, Django), counted capped `(+N more)` exports as missing in non-Python files, and required names defined under `if`/`try` that `refresh` never writes. Seven of the nine are now clean; Laravel and Express still report `missing_header` for block-comment template headers, and requests reports one `used_by` entry.
+- **The installed pre-commit hook no longer suggests `pip install codedna`.** That PyPI name belongs to an unrelated project; the hint now uses the git URL.
+
 - **`codedna refresh` no longer drops repeated `message:` lines in Python module docstrings.** `_parse_existing_docstring` stored each `message:` block under one key, so only the last survived a refresh — silently deleting an append-only channel. Repeated fields now accumulate. Regression test in `tests/test_context.py`.
 
 ### Added

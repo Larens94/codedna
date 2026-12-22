@@ -10,6 +10,8 @@ codedna_tool/context.py — owns ↳ rule→test link parsing; import it lazily 
 rules:   Audit commands are strictly read-only and return structured data before rendering.
 Error severities determine exit codes; warnings never silently become errors.
 ↳ tests/test_audit.py::test_review_rules_warns_only_when_body_outruns_header
+verify MUST be clean right after `codedna init`: never report drift that refresh cannot fix.
+↳ tests/test_audit.py::test_verify_is_clean_right_after_init
 rules_review is a git-blame REVIEW SIGNAL (body newer than rules:/agent: lines) — it is always
 severity "warning" and must never be worded as "the rule is false".
 --changed narrows what is REPORTED, not what is scanned: the import graph still needs every file.
@@ -18,8 +20,10 @@ agent:   gpt-5 | openai | 2026-08-20 | s_20260820_audit | implement structural v
 gpt-5 | openai | 2026-08-21 | s_20260821_axl | verify native AXL frames before comment-header fallback
 claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | add changed-file scoping and git-blame rules review signal to verify
 claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | verify reports rule_test_missing for ↳ links whose test file or test name no longer exists
+claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | fix verify crash on module-level with and false export_drift right after init
 message: "Semantic rule truth is intentionally out of scope until evidence/schema exists."
 message: "@prev: still out of scope — rules_review only proves the body changed after rules:/agent: were last touched."
+message: "block-comment template headers ({{!-- --}}, {{-- --}}) are written by init but not parsed by verify: false missing_header on Laravel and Express"
 message: "--changed still pays a full scan; a persisted per-file scan cache is the next step for million-line repos."
 """
 
@@ -333,7 +337,8 @@ def _python_symbols(path: Path) -> tuple[set[str], set[str]]:
             elif isinstance(node, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With,
                                    ast.AsyncWith, ast.Try)):
                 visit_statements(node.body)
-                visit_statements(node.orelse)
+                # Rules: With/AsyncWith have no orelse — reading it directly crashed verify.
+                visit_statements(getattr(node, "orelse", []))
                 if isinstance(node, ast.Try):
                     for handler in node.handlers:
                         visit_statements(handler.body)
@@ -448,13 +453,17 @@ def verify_repository(root: Path, extensions: Optional[list[str]] = None,
         declared_names = _declared_export_names(declared_exports)
         capped = "(+" in declared_exports
         if extension == ".py":
-            actual_names, required_names = _python_symbols(info.path)
+            actual_names, public_names = _python_symbols(info.path)
             stale = declared_names - actual_names
+            # Rules: require only what init/refresh can write (info.exports). Names defined under
+            # if/try are valid when declared, but demanding them is drift refresh cannot fix.
+            required_names = public_names & _declared_export_names(" | ".join(info.exports))
             missing = set() if capped else required_names - declared_names
         else:
             actual_names = _declared_export_names(" | ".join(info.exports))
             stale = declared_names - actual_names
-            missing = actual_names - declared_names
+            # Rules: "(+N more)" means the header was capped on purpose — absence is not drift.
+            missing = set() if capped else actual_names - declared_names
         if bool_is_changed and (stale or missing):
             issues.append(AuditIssue(
                 "error", "export_drift", rel,

@@ -11,7 +11,7 @@
 #   bash <(curl -fsSL https://raw.githubusercontent.com/Larens94/codedna/main/integrations/install.sh) claude
 #
 # What this does:
-#   1. pip install codedna  — CLI tool with 11 programming languages + templates
+#   1. pipx install git+https://github.com/Larens94/codedna.git  — CLI tool with 11 programming languages + templates
 #   2. codedna install      — pre-commit hook + AI tool prompt + .codedna manifest
 #
 # Supported AI tools: claude codex aider cursor copilot cline windsurf roo opencode agents (+ hook variants)

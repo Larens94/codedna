@@ -30,14 +30,6 @@ packages:
 cross_cutting_patterns: {}
 
 agent_sessions:
-  - agent: "composer"
-    provider: "cursor"
-    date: "2026-09-06"
-    session_id: "s_20260906_issues467"
-    task: "Fix issues #4 #6 #7"
-    changed: ["codedna_tool/languages/php.py","codedna_tool/languages/base.py","codedna_tool/languages/vbnet.py","codedna_tool/languages/__init__.py","codedna_tool/cli.py","integrations/.roorules","integrations/install.sh","integrations/README.md","docs/languages.md","README.md","README-it.md","CHANGELOG.md","tests/test_issues_4_6_7.py","tests/test_docs.py"]
-    visited: ["codedna_tool/languages/php.py","codedna_tool/languages/base.py","codedna_tool/languages/csharp.py","codedna_tool/languages/__init__.py","codedna_tool/cli.py","integrations/.clinerules"]
-    message: "Validated #4/#6/#7 still open. Fixed PHP mixed-HTML injection + full-file has_codedna_header; added VbNetAdapter; added Roo --tools roo. 306 tests pass."
   - agent: "composer-2.5"
     provider: "cursor"
     date: "2026-09-08"
@@ -70,3 +62,11 @@ agent_sessions:
     changed: ["codedna_tool/context.py","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/languages/__init__.py","codedna-plugin/scripts/pre-edit-check.sh","tests/test_context.py","README.md","README-it.md","CLAUDE.md","AGENTS.md","CHANGELOG.md"]
     visited: [".codedna","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/context.py","codedna-plugin/hooks/hooks.json","codedna-plugin/scripts/pre-edit-check.sh","tools/claude_hook_codedna.sh","tests/test_audit.py","examples/php-laravel/app/Models/Order.php"]
     message: "codedna context prints rules of a file's direct imports (plus Rules: of imported Python symbols) and has a --hook mode used by the Claude install hook and plugin. Rules can link a proving test with a ↳ line; verify reports rule_test_missing. Fixed refresh dropping repeated message: lines. Open: integrations/install.sh and Cursor/Copilot/Cline hooks still use the old reminder; refresh still flattens continuation indentation; ↳ test names cannot contain spaces."
+  - agent: "claude-opus-5-6"
+    provider: "anthropic"
+    date: "2026-12-22"
+    session_id: "s_20261222_firstrun"
+    task: "Audit first-run experience and fix blockers"
+    changed: ["CHANGELOG.md","codedna_tool/audit.py","codedna_tool/cli.py","integrations/install.sh","tests/test_audit.py"]
+    visited: ["README.md","codedna_tool/audit.py","codedna_tool/cli.py","tests/test_audit.py","docs/challenge-board.json","docs/challenge-ranking.html","integrations/install.sh"]
+    message: "verify failed right after init on 9/9 popular repos (crash on module-level with, capped exports, conditional names); now 7/9 clean. Open: verify cannot parse block-comment template headers (Laravel, Express). PyPI name codedna belongs to an unrelated project: all install hints use the git URL."

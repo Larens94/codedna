@@ -1,6 +1,6 @@
 """test_audit.py — Contract tests for verify, impact, and doctor commands.
 
-exports: test_verify_clean_project_is_ok_and_read_only(tmp_path) | test_verify_reports_export_drift_with_evidence(tmp_path) | test_verify_reports_used_by_drift(tmp_path) | test_verify_subdirectory_honours_repository_excludes(tmp_path) | test_impact_finds_transitive_dependants_and_rules(tmp_path) | test_impact_unknown_query_is_not_ok(tmp_path) | test_doctor_distinguishes_errors_and_optional_warnings(tmp_path) | test_verify_cli_json_has_stable_exit_contract(tmp_path) | test_impact_cli_unknown_query_exits_one(tmp_path) | test_changed_scope_hides_legacy_drift_but_reports_new_drift(tmp_path) | test_changed_scope_reports_stale_caller_in_unchanged_file(tmp_path) | test_review_rules_warns_only_when_body_outruns_header(tmp_path) | test_review_rules_without_git_degrades_to_warning(tmp_path) | test_verify_cli_changed_and_review_flags(tmp_path)
+exports: test_verify_clean_project_is_ok_and_read_only(tmp_path) | test_verify_reports_export_drift_with_evidence(tmp_path) | test_verify_reports_used_by_drift(tmp_path) | test_verify_subdirectory_honours_repository_excludes(tmp_path) | test_impact_finds_transitive_dependants_and_rules(tmp_path) | test_impact_unknown_query_is_not_ok(tmp_path) | test_doctor_distinguishes_errors_and_optional_warnings(tmp_path) | test_verify_cli_json_has_stable_exit_contract(tmp_path) | test_impact_cli_unknown_query_exits_one(tmp_path) | test_changed_scope_hides_legacy_drift_but_reports_new_drift(tmp_path) | test_changed_scope_reports_stale_caller_in_unchanged_file(tmp_path) | test_review_rules_warns_only_when_body_outruns_header(tmp_path) | test_review_rules_without_git_degrades_to_warning(tmp_path) | test_verify_cli_changed_and_review_flags(tmp_path) | test_verify_is_clean_right_after_init(tmp_path) | test_installed_text_never_suggests_foreign_pypi_package()
 used_by: none
 related: tests/test_cli.py — subprocess CLI contract coverage
 rules:   Audit tests operate only on temporary repositories and assert read-only behavior.
@@ -8,6 +8,7 @@ Git-backed tests must commit with explicit GIT_COMMITTER_DATE: blame compares co
 times at one-second resolution, so same-second commits would make them flaky.
 agent:   gpt-5 | openai | 2026-08-20 | s_20260820_audit | add evidence, traversal, health, and no-write command tests
 claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | cover verify changed-file scoping and the rules_review warning contract
+claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | cover first-run verify on shapes that failed on Flask, Django and gin
 message:
 """
 
@@ -210,3 +211,28 @@ def test_verify_cli_changed_and_review_flags(tmp_path):
     assert done.returncode == 0
     assert report["changed_base"] == "HEAD" and report["changed_files"] == ["app/service.py"]
     assert [item["code"] for item in report["issues"]] == ["rules_review"]
+
+
+def test_verify_is_clean_right_after_init(tmp_path):
+    (tmp_path / "shapes.py").write_text(
+        "import contextlib\n\nwith contextlib.suppress(ImportError):\n    import json\n\n"
+        "try:\n    import nope\n    HAS_NOPE = True\nexcept ImportError:\n    HAS_NOPE = False\n\n"
+        "def api():\n    return 1\n")
+    (tmp_path / "many.go").write_text(
+        "package many\n\n" + "".join(f"func Export{n}() int {{ return {n} }}\n\n" for n in range(60)))
+    run(tmp_path, [1, 2], "test", False, [], False, True, True, False, None,
+        repo_root=tmp_path, extensions=[".py", ".go"])
+    assert "(+" in (tmp_path / "many.go").read_text()
+    report = verify_repository(tmp_path, [".py", ".go"])
+    assert report["files_checked"] == 2
+    assert report["issues"] == []
+
+
+def test_installed_text_never_suggests_foreign_pypi_package():
+    from pathlib import Path
+
+    import codedna_tool.cli as cli
+    source = Path(cli.__file__).read_text(encoding="utf-8").split('"""', 2)[2]
+    assert "pip install codedna" not in source
+    for hint in source.split("pip install 'codedna[")[1:]:
+        assert "] @ git+https://github.com/Larens94/codedna.git" in hint.split("'", 1)[0]

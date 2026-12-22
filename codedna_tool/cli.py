@@ -21,12 +21,13 @@ before falling back to pkg/__init__.py). All 3 were previously under-resolved.
 _parse_existing_docstring must accumulate repeated message: fields — they are append-only.
 _parse_lang_header accepts BOTH single-line (// #) AND docblock (/** * */) headers.
 LiteLLM and provider SDKs must be imported only when LLM() is instantiated.
+NEVER print `pip install codedna`: that PyPI name belongs to an unrelated project — use the git URL.
 Installed hooks must degrade to a no-op when the codedna CLI is not on PATH — never block an edit.
-agent:   gpt-5 | openai | 2026-08-21 | s_20260821_axl | route refresh through native AXL frame parsing without comment rewrites
-gpt-5 | openai | 2026-08-27 | s_20260827_header_parser | delegate all comment headers to the canonical parser and lazy-load LLM provider SDKs
+agent:   gpt-5 | openai | 2026-08-27 | s_20260827_header_parser | delegate all comment headers to the canonical parser and lazy-load LLM provider SDKs
 claude-opus | anthropic | 2026-09-03 | s_20260903_refresh_body | refresh preserves Python docstring prose body and parses the raw slice
 claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | wire verify --changed/--base/--review-rules; summary counts errors and warnings separately
 claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | add `context` command and make the installed Claude PreToolUse hook call `codedna context --hook`
+claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | installed pre-commit hook no longer suggests the unrelated PyPI package
 AST for structure (exports, used_by, candidates). Python only.
 LLM only for semantic content (rules:, function Rules:).
 Language adapters for non-Python files (TypeScript, Go, …) via languages/ package.
@@ -40,7 +41,7 @@ LLM calls: max 2 per Python file (1 module skeleton rules + 1 function batch).
 0 calls if file already annotated (skipped by init/update).
 Non-Python files: 1 LLM call per file for rules: (or none with --no-llm).
 Requires: ANTHROPIC_API_KEY env var (or --api-key) for Anthropic models.
-No API key needed for local models via Ollama (pip install 'codedna[litellm]').
+No API key needed for local models via Ollama (pip install 'codedna[litellm] @ git+https://github.com/Larens94/codedna.git').
 Provider priority: litellm (all providers) > anthropic (fallback, Claude only).
 Multi-language: pass --extensions ts go php rs java kt rb cs swift axl (or with dots).
 Supported: .ts .tsx .js .jsx .mjs | .go | .php | .rs | .java | .kt .kts | .rb | .cs | .vb | .swift | .axl
@@ -484,9 +485,9 @@ class LLM:
     2. anthropic — fallback if litellm is not installed and model is a Claude model.
 
     Install options:
-      pip install 'codedna[litellm]'    # all providers + local models via Ollama
-      pip install 'codedna[anthropic]'  # Anthropic only (legacy)
-      pip install 'codedna[all]'        # both
+      pip install 'codedna[litellm] @ git+https://github.com/Larens94/codedna.git'    # all providers + local models via Ollama
+      pip install 'codedna[anthropic] @ git+https://github.com/Larens94/codedna.git'  # Anthropic only (legacy)
+      pip install 'codedna[all] @ git+https://github.com/Larens94/codedna.git'        # both
     """
 
     def __init__(self, model: str, api_key: Optional[str] = None):
@@ -523,8 +524,8 @@ class LLM:
         else:
             raise ImportError(
                 "No LLM backend found.\n"
-                "  All providers (including local Ollama): pip install 'codedna[litellm]'\n"
-                "  Anthropic only:                        pip install 'codedna[anthropic]'\n"
+                "  All providers (including local Ollama): pip install 'codedna[litellm] @ git+https://github.com/Larens94/codedna.git'\n"
+                "  Anthropic only:                        pip install 'codedna[anthropic] @ git+https://github.com/Larens94/codedna.git'\n"
                 "  Skip AI entirely:                      codedna init ./ --no-llm"
             )
 
@@ -1332,7 +1333,7 @@ def run(
     if not no_llm:
         if not HAS_LITELLM and not HAS_ANTHROPIC:
             print("  Warning: no LLM backend found.")
-            print("           Run: pip install 'codedna[litellm]'  (all providers)")
+            print("           Run: pip install 'codedna[litellm] @ git+https://github.com/Larens94/codedna.git'  (all providers)")
             print("           Falling back to --no-llm (rules: none)")
         else:
             try:
@@ -1933,7 +1934,7 @@ def _add_common_args(sub):
         default="claude-haiku-4-5-20251001",
         help=(
             "Model to use for generating rules: annotations. "
-            "Requires litellm (pip install 'codedna[litellm]') for non-Anthropic models. "
+            "Requires litellm (pip install 'codedna[litellm] @ git+https://github.com/Larens94/codedna.git') for non-Anthropic models. "
             "Examples: "
             "claude-haiku-4-5-20251001 (default, Anthropic), "
             "ollama/llama3 (local, free), "
@@ -2047,7 +2048,7 @@ done
 
 if [[ -z "$CODEDNA" ]]; then
     echo "WARNING: codedna CLI not found in PATH — skipping validation"
-    echo "         pip install codedna"
+    echo "         pipx install git+https://github.com/Larens94/codedna.git"
     exit 0
 fi
 
