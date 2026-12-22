@@ -27,6 +27,8 @@ Use the audit commands as evidence gates:
 
 `codedna verify . --changed --review-rules` scopes the report to files changed since `HEAD` (or `--base <ref>`) and adds `rules_review` warnings when a file's code is newer than its `rules:`/`agent:` lines: re-read the rules and append an `agent:` line to confirm them.
 
+Before editing a file, run `codedna context <file> --path .`: it prints the rules of the files that file imports and the tests linked to them. A rule may carry a `↳ tests/path.py::test_name` line naming the test that proves it; `verify` reports `rule_test_missing` when that test no longer exists. After editing, run the linked tests.
+
 `verify` proves structural consistency only (`exports:` and `used_by:`); it does not certify that natural-language `rules:` are semantically true.
 
 ## Writing new files

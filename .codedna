@@ -30,14 +30,6 @@ packages:
 cross_cutting_patterns: {}
 
 agent_sessions:
-  - agent: "gpt-5"
-    provider: "openai"
-    date: "2026-08-27"
-    session_id: "s_20260827_header_parser"
-    task: "Unify header parsing and lazy-load LLM"
-    changed: ["codedna_tool/cli.py","codedna_tool/languages/base.py","tests/test_language_adapters.py","tests/test_refresh.py",".codedna"]
-    visited: [".codedna","codedna_tool/cli.py","codedna_tool/audit.py","codedna_tool/wiki.py","codedna_tool/languages/__init__.py","codedna_tool/languages/base.py","codedna_tool/languages/php.py","codedna_tool/languages/_ts_php.py","tests/test_cli.py","tests/test_refresh.py","tests/test_validator.py","tests/test_language_adapters.py"]
-    message: "Centralized compact block-comment L1 parsing, preserved reduced headers, proved PHP imports are not exports, and removed LiteLLM initialization from zero-LLM commands. 296 tests pass; verify and doctor are clean."
   - agent: "composer"
     provider: "cursor"
     date: "2026-09-06"
@@ -70,3 +62,11 @@ agent_sessions:
     changed: ["codedna_tool/audit.py","codedna_tool/cli.py","tests/test_audit.py","README.md","README-it.md","CLAUDE.md","AGENTS.md","CHANGELOG.md"]
     visited: [".codedna","README.md","codedna_tool/audit.py","codedna_tool/cli.py","tests/test_audit.py","tools/pre-commit","docs/benchmark.md","labs/benchmark/OPUS_4_7_BENCHMARK.md"]
     message: "verify gained --changed/--base (report scoped to git-changed files) and --review-rules (git-blame warning when body is newer than rules:/agent:). Scan is still full: a per-file scan cache is the next step for very large repos. Pre-existing: 3 used_by_drift errors in examples/php-laravel and integrations/opencode-plugin; CI workflow has jobs: {}."
+  - agent: "claude-fable-5-2"
+    provider: "anthropic"
+    date: "2026-12-22"
+    session_id: "s_20261222_context"
+    task: "Add codedna context and rule-to-test links"
+    changed: ["codedna_tool/context.py","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/languages/__init__.py","codedna-plugin/scripts/pre-edit-check.sh","tests/test_context.py","README.md","README-it.md","CLAUDE.md","AGENTS.md","CHANGELOG.md"]
+    visited: [".codedna","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/context.py","codedna-plugin/hooks/hooks.json","codedna-plugin/scripts/pre-edit-check.sh","tools/claude_hook_codedna.sh","tests/test_audit.py","examples/php-laravel/app/Models/Order.php"]
+    message: "codedna context prints rules of a file's direct imports (plus Rules: of imported Python symbols) and has a --hook mode used by the Claude install hook and plugin. Rules can link a proving test with a ↳ line; verify reports rule_test_missing. Fixed refresh dropping repeated message: lines. Open: integrations/install.sh and Cursor/Copilot/Cline hooks still use the old reminder; refresh still flattens continuation indentation; ↳ test names cannot contain spaces."

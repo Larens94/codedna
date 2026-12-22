@@ -3,9 +3,11 @@
 
 exports: HAS_LITELLM | HAS_ANTHROPIC | class FuncInfo | class FileInfo | scan_file(path, repo_root) | scan_file_lang(path, repo_root, adapter) | build_used_by(infos) | build_ast_skeleton(source, rel) | class LLM | _EXPORTS_CAP | _CODEDNA_FIELD_RE | build_module_docstring(info, ub, rules, model_id) | inject_module_docstring(source, docstring) | inject_function_rules(source, func, rules_text) | _DEFAULT_SKIP_DIRS | collect_files(target, exclude, extensions) | run_lang_files(target, extensions, repo_root, exclude, model, dry_run, force, no_llm, verbose, api_key) | run(target, levels, model, dry_run, exclude, force, no_llm, only_public, verbose, api_key, repo_root, extensions) | cmd_refresh(target, repo_root, exclude, dry_run, verbose) | cmd_check(target, repo_root, exclude, verbose, extensions) | (+15 more)
 used_by: codedna_tool/audit.py → _auto_detect_extensions, _get_extension, _normalize_extensions, _parse_existing_docstring, _parse_lang_header, _read_codedna_excludes, build_used_by, collect_files, scan_file, scan_file_lang
+         codedna_tool/context.py → _get_extension, scan_file, scan_file_lang
          codedna_tool/wiki.py → _DEFAULT_SKIP_DIRS, _parse_existing_docstring, _parse_lang_header
          tests/test_audit.py → run
          tests/test_cli.py → FileInfo, FuncInfo, LLM, _DEFAULT_SKIP_DIRS, _MANIFEST_SKIP, _TOOL_FILES, _detect_ai_tools, _detect_project_meta, _extract_funcs, _parse_exclude_field, _write_codedna, build_module_docstring, inject_function_rules
+         tests/test_context.py → cmd_refresh
          tests/test_issues_4_6_7.py → _TOOL_FILES, _detect_ai_tools
          tests/test_language_adapters.py → collect_files
          tests/test_refresh.py → _parse_existing_docstring, _parse_lang_header, _rebuild_docstring, _rebuild_lang_header, _replace_lang_header
@@ -16,14 +18,15 @@ _resolve_dep must NOT filter by top_pkg — filesystem existence is the guard.
 scan_file handles 3 import patterns: (1) from .mod import X, (2) from . import X
 (submodule-first then __init__.py symbol), (3) from pkg import X (tries pkg/X.py
 before falling back to pkg/__init__.py). All 3 were previously under-resolved.
+_parse_existing_docstring must accumulate repeated message: fields — they are append-only.
 _parse_lang_header accepts BOTH single-line (// #) AND docblock (/** * */) headers.
 LiteLLM and provider SDKs must be imported only when LLM() is instantiated.
-agent:   gpt-5 | openai | 2026-08-20 | s_20260820_audit | expose read-only doctor, impact, and verify gates with human and JSON output
-gpt-5 | openai | 2026-08-20 | s_20260820_adoption | add explicit Codex and Aider installers and prevent AGENTS.md from implying OpenCode hooks
-gpt-5 | openai | 2026-08-21 | s_20260821_axl | route refresh through native AXL frame parsing without comment rewrites
+Installed hooks must degrade to a no-op when the codedna CLI is not on PATH — never block an edit.
+agent:   gpt-5 | openai | 2026-08-21 | s_20260821_axl | route refresh through native AXL frame parsing without comment rewrites
 gpt-5 | openai | 2026-08-27 | s_20260827_header_parser | delegate all comment headers to the canonical parser and lazy-load LLM provider SDKs
 claude-opus | anthropic | 2026-09-03 | s_20260903_refresh_body | refresh preserves Python docstring prose body and parses the raw slice
 claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | wire verify --changed/--base/--review-rules; summary counts errors and warnings separately
+claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | add `context` command and make the installed Claude PreToolUse hook call `codedna context --hook`
 AST for structure (exports, used_by, candidates). Python only.
 LLM only for semantic content (rules:, function Rules:).
 Language adapters for non-Python files (TypeScript, Go, …) via languages/ package.
@@ -1470,6 +1473,13 @@ def _parse_existing_docstring(docstring: str) -> dict[str, str]:
     current_lines: list[str] = []
     body_lines: list[str] = []
 
+    def flush() -> None:
+        # Rules: message: is append-only and may repeat — a later block must extend the
+        # earlier one, never overwrite it (refresh used to keep only the last message).
+        value = "\n".join(current_lines)
+        previous = fields.get(current_field)
+        fields[current_field] = f"{previous}\n{value}" if previous else value
+
     for i, line in enumerate(docstring.splitlines()):
         stripped = line.strip()
         if i == 0:
@@ -1480,7 +1490,7 @@ def _parse_existing_docstring(docstring: str) -> dict[str, str]:
         for field_name in ("exports:", "used_by:", "related:", "wiki:", "rules:", "agent:", "message:"):
             if stripped.startswith(field_name):
                 if current_field:
-                    fields[current_field] = "\n".join(current_lines)
+                    flush()
                 current_field = field_name.rstrip(":")
                 current_lines = [stripped]
                 break
@@ -1492,7 +1502,7 @@ def _parse_existing_docstring(docstring: str) -> dict[str, str]:
                 current_lines.append(stripped)
 
     if current_field:
-        fields[current_field] = "\n".join(current_lines)
+        flush()
 
     while body_lines and not body_lines[0].strip():
         body_lines.pop(0)
@@ -2371,7 +2381,7 @@ _CLAUDE_HOOKS_SETTINGS = r'''{
         "matcher": "Write|Edit",
         "hooks": [{
           "type": "command",
-          "command": "f=$(echo $TOOL_INPUT | python3 -c \"import json,sys; print(json.load(sys.stdin).get('file_path',''))\" 2>/dev/null); [[ -n \"$f\" ]] && echo \"$f\" | grep -qE '\\.(py|ts|tsx|js|go|rs|java|kt|swift|rb|cs|php)$' && echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[CodeDNA] Source file. Before editing: (1) read the docstring, (2) verify exports/used_by/rules/agent, (3) plan agent: update with the current session.\"}}' || true",
+          "command": "command -v codedna >/dev/null 2>&1 && codedna context --hook 2>/dev/null || true",
           "timeout": 5
         }]
       }
@@ -3509,6 +3519,23 @@ def main():
     impact_p.add_argument("--exclude", nargs="*", default=[])
     impact_p.add_argument("--json", action="store_true", help="Emit stable machine-readable JSON")
 
+    context_p = subs.add_parser(
+        "context", help="Show the rules of a file and of every file it imports, before editing it",
+        description=(
+            "Pre-edit context pack for agents. Prints the file's own rules:, the rules: of each file\n"
+            "it directly imports (plus the Rules: docstring of each imported symbol), and the tests\n"
+            "linked to those rules with ↳ lines. Scans only the file and its imports — fast on any repo.\n\n"
+            "--hook reads an agent pre-edit hook event (JSON on stdin) and prints an additionalContext\n"
+            "payload; it is silent when there is nothing to add and never blocks the edit."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    context_p.add_argument("file", type=Path, nargs="?", default=None, help="Source file about to be edited")
+    context_p.add_argument("--path", type=Path, default=Path("."), help="Project root")
+    context_p.add_argument("--json", action="store_true", help="Emit stable machine-readable JSON")
+    context_p.add_argument("--hook", action="store_true",
+                           help="Read a PreToolUse hook event on stdin and emit additionalContext JSON")
+
     doctor_p = subs.add_parser(
         "doctor", help="Check manifest, adapters, hooks, CI, and lock configuration",
         description=(
@@ -3541,6 +3568,25 @@ def main():
     args = p.parse_args()
 
     # ── dispatch ──────────────────────────────────────────────────────────────
+    if args.command == "context":
+        from codedna_tool.context import context_report, hook_payload, render_context
+
+        if args.hook:
+            # Rules: a hook must never fail the agent's edit — swallow bad input and exit 0.
+            try:
+                payload = hook_payload(args.path.resolve(), json.loads(sys.stdin.read() or "{}"))
+            except (ValueError, OSError):
+                payload = None
+            if payload:
+                print(json.dumps(payload, ensure_ascii=False))
+            return 0
+        if args.file is None:
+            print("Error: pass the file you are about to edit", file=sys.stderr)
+            return 2
+        report = context_report(args.path, args.file)
+        print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else render_context(report))
+        return 0 if report["ok"] else 1
+
     if args.command in {"verify", "impact", "doctor"}:
         from codedna_tool.audit import doctor_report, impact_report, verify_repository
 

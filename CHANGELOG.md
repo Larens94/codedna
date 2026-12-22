@@ -6,6 +6,15 @@ All notable changes to CodeDNA will be documented in this file.
 
 ### Added
 
+- **`codedna context <file>`** — pre-edit context pack: the file's own `rules:`, the module `rules:` of every file it directly imports, and for Python the `Rules:` docstring of each imported symbol. Closes the gap where a caller violates a constraint that lives in the file it calls (`used_by:`/`impact` only look the other way). Scans just the file and its imports, never the repository. Dependencies without a header are listed as "constraints unknown". `--json` for automation; `--hook` turns a PreToolUse event on stdin into a compact `additionalContext` payload, stays silent when there is nothing to add, and never fails the edit. The Claude hook written by `codedna install` and the plugin's `pre-edit-check.sh` now call it (falling back to a no-op / plain reminder when the CLI is not on PATH).
+- **Rule→test links (`↳`)** — a line starting with `↳` under a module `rules:` or a function `Rules:` names the test that proves the rule (`tests/test_billing.py::TestAmounts::test_amount_is_cents`). `codedna verify` reports a `rule_test_missing` error when the file or the named test no longer exists (also under `--changed`, when the deleted test belongs to an unchanged file's header); `codedna context` lists the linked tests to run after editing. Existence only — verify does not run the test. `codedna refresh` preserves the links.
+
+### Fixed
+
+- **`codedna refresh` no longer drops repeated `message:` lines in Python module docstrings.** `_parse_existing_docstring` stored each `message:` block under one key, so only the last survived a refresh — silently deleting an append-only channel. Repeated fields now accumulate. Regression test in `tests/test_context.py`.
+
+### Added
+
 - **`codedna verify --changed` / `--base <ref>`** — reports only files changed since a git ref (merge-base aware, includes uncommitted and untracked files). Changed files get the full audit; unchanged files are checked only for `used_by:` entries that involve a changed file, so pre-existing drift elsewhere stays silent. Makes the gate adoptable on large repositories that cannot be cleaned up in one pass. The import graph is still built from a full scan — this narrows the report, not the scan time. JSON gains `changed_base` and `changed_files`.
 - **`codedna verify --review-rules`** — new `rules_review` warning when body lines of a file are newer (git blame, whitespace-insensitive) than its `rules:`/`agent:`/`message:` lines, i.e. the code was edited without anyone re-confirming the rules. Evidence names commits, dates and, for Python, the affected symbols. It is a review signal, not a claim that a rule is false; warnings never change the exit code. No stored hashes and no header format change — git is the only source.
 - `verify` JSON `ok` (and the exit code) now depends on error-severity issues only; outside a git work tree both flags degrade to a single `git_unavailable` warning.

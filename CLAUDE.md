@@ -17,6 +17,7 @@ This project uses the **CodeDNA** in-source communication protocol. Follow these
 ## Required audit workflow
 
 - Onboarding: run `codedna doctor --path .`; resolve errors before editing.
+- Before editing a file: run `codedna context <file> --path .` — it prints the rules of the files this file imports (the constraints you must respect as a caller) and the tests that prove them.
 - Before public changes: run `codedna impact <file-or-symbol> --path .`; read matching rules and relevant affected callers.
 - After structural edits: run `codedna verify .`. Exit 1 means review evidence, run `codedna refresh .`, then verify again.
 - Before committing: run `codedna verify . --changed --review-rules`. A `rules_review` warning means the code changed after `rules:`/`agent:` were last touched — re-read the rules, fix them if needed, and append your `agent:` line.
@@ -69,6 +70,13 @@ rules:   handle errors gracefully
 rules:   follow best practices
 rules:   be careful with this code
 rules:   none  ← when there ARE constraints but nobody wrote them
+```
+
+**Link a rule to the test that proves it** with a `↳` line directly under the rule (repo-relative path, optional `::name` parts). `codedna verify` fails if the test disappears; `codedna context` shows it to every agent that imports the file:
+
+```python
+rules:   amount is in cents not euros — divide by 100 before display
+         ↳ tests/test_billing.py::test_amount_is_cents
 ```
 
 **When to update rules:** every time you discover a constraint, fix a bug, or notice a non-obvious behavior — add it to `rules:` immediately. This is how you communicate with the next agent.

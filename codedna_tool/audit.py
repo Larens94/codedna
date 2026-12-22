@@ -1,11 +1,15 @@
 """audit.py — Verify CodeDNA drift, impact, and installation health without writes.
 
-exports: class AuditIssue | changed_files(project_root, base) | rules_review(project_root, rel) | verify_repository(root, extensions, exclude, changed_base, review_rules) | impact_report(root, query, extensions, exclude) | doctor_report(root)
+exports: class AuditIssue | changed_files(project_root, base) | _FIELD_LINE | _REVIEW_FIELDS | _HEADER_SCAN_LINES | rules_review(project_root, rel) | verify_repository(root, extensions, exclude, changed_base, review_rules) | impact_report(root, query, extensions, exclude) | doctor_report(root)
 used_by: codedna_tool/cli.py → doctor_report, impact_report, verify_repository
+         codedna_tool/context.py → _declared_fields, _project_root, _value
          tests/test_audit.py → doctor_report, impact_report, verify_repository
+         tests/test_context.py → verify_repository
 related: codedna_tool/cli.py — owns structural scanners and adapter registry
+codedna_tool/context.py — owns ↳ rule→test link parsing; import it lazily (it imports this module)
 rules:   Audit commands are strictly read-only and return structured data before rendering.
 Error severities determine exit codes; warnings never silently become errors.
+↳ tests/test_audit.py::test_review_rules_warns_only_when_body_outruns_header
 rules_review is a git-blame REVIEW SIGNAL (body newer than rules:/agent: lines) — it is always
 severity "warning" and must never be worded as "the rule is false".
 --changed narrows what is REPORTED, not what is scanned: the import graph still needs every file.
@@ -13,6 +17,7 @@ Git is optional: outside a work tree emit one git_unavailable warning, never rai
 agent:   gpt-5 | openai | 2026-08-20 | s_20260820_audit | implement structural verification, impact traversal, and installation diagnostics
 gpt-5 | openai | 2026-08-21 | s_20260821_axl | verify native AXL frames before comment-header fallback
 claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | add changed-file scoping and git-blame rules review signal to verify
+claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | verify reports rule_test_missing for ↳ links whose test file or test name no longer exists
 message: "Semantic rule truth is intentionally out of scope until evidence/schema exists."
 message: "@prev: still out of scope — rules_review only proves the body changed after rules:/agent: were last touched."
 message: "--changed still pays a full scan; a persisted per-file scan cache is the next step for million-line repos."
@@ -387,13 +392,15 @@ def verify_repository(root: Path, extensions: Optional[list[str]] = None,
                       review_rules: bool = False) -> dict[str, Any]:
     """Compare declared structural fields with current source structure.
 
-    Rules:   Verify exports and used_by only; never claim semantic rules are true.
+    Rules:   Verify exports, used_by and the EXISTENCE of ↳ rule→test links; never claim
+             semantic rules are true or that a linked test passes.
              Every failure includes current and expected evidence and performs no writes.
              changed_base: changed files get the full audit; unchanged files are audited only
              for used_by entries that involve a changed file, so legacy drift stays silent.
              review_rules adds warnings only; `ok` and the exit code depend on errors alone.
     """
     from codedna_tool.cli import _get_extension
+    from codedna_tool.context import check_rule_test_link, python_docstring_links, rule_test_links
 
     infos, used_by, normalized, selected = _scan_repository(root, extensions, exclude or [])
     project_root = _project_root(root)
@@ -419,10 +426,17 @@ def verify_repository(root: Path, extensions: Optional[list[str]] = None,
         if not info.has_codedna:
             continue
         bool_is_changed = changed is None or rel in changed
+        list_str_links_touching: list[str] = []
         if not bool_is_changed:
             fields = _declared_fields(info, extension)
             declared_touching = _mentions(_declared_caller_paths(_value(fields, "used_by")), changed)
-            if not declared_touching and not (set(used_by.get(rel, {})) & changed):
+            # Rules: a deleted/renamed test must surface on the unchanged file whose rule links it.
+            list_str_links_touching = [
+                link for link in rule_test_links(_value(fields, "rules"))
+                if link.split("::", 1)[0] in changed
+            ]
+            if (not declared_touching and not list_str_links_touching
+                    and not (set(used_by.get(rel, {})) & changed)):
                 continue
         files_checked += 1
         fields = _declared_fields(info, extension)
@@ -467,6 +481,18 @@ def verify_repository(root: Path, extensions: Optional[list[str]] = None,
                 "error", "used_by_drift", rel,
                 f"stale={sorted(stale_callers)!r}; missing={sorted(missing_callers)!r}",
             ))
+        if not bool_is_changed:
+            list_str_links = list_str_links_touching
+        elif extension == ".py":
+            list_str_links = python_docstring_links(
+                info.path.read_text(encoding="utf-8", errors="replace"))
+        else:
+            list_str_links = rule_test_links(_value(fields, "rules"))
+        for link in list_str_links:
+            str_reason = check_rule_test_link(project_root, link)
+            if str_reason:
+                issues.append(AuditIssue("error", "rule_test_missing", rel,
+                                         f"{link} — {str_reason}; fix the link or restore the test"))
         if review_rules and bool_is_changed and _value(fields, "rules").lower() not in {"", "none"}:
             evidence = rules_review(project_root, rel)
             if evidence:
