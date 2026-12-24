@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """cli.py — CodeDNA v0.9 annotation tool: init, update, check, install.
 
-exports: HAS_LITELLM | HAS_ANTHROPIC | class FuncInfo | class FileInfo | scan_file(path, repo_root) | scan_file_lang(path, repo_root, adapter) | build_used_by(infos) | build_ast_skeleton(source, rel) | class LLM | _EXPORTS_CAP | _USED_BY_CAP | _CODEDNA_FIELD_RE | build_module_docstring(info, ub, rules, model_id) | inject_module_docstring(source, docstring) | inject_function_rules(source, func, rules_text) | _DEFAULT_SKIP_DIRS | collect_files(target, exclude, extensions) | run_lang_files(target, extensions, repo_root, exclude, model, dry_run, force, no_llm, verbose, api_key) | run(target, levels, model, dry_run, exclude, force, no_llm, only_public, verbose, api_key, repo_root, extensions) | cmd_refresh(target, repo_root, exclude, dry_run, verbose) | (+16 more)
+exports: HAS_LITELLM | HAS_ANTHROPIC | class FuncInfo | class FileInfo | scan_file(path, repo_root) | scan_file_lang(path, repo_root, adapter) | build_used_by(infos) | build_ast_skeleton(source, rel) | class LLM | _EXPORTS_CAP | _USED_BY_CAP | _CODEDNA_FIELD_RE | build_module_docstring(info, ub, rules, model_id) | inject_module_docstring(source, docstring) | inject_function_rules(source, func, rules_text) | _DEFAULT_SKIP_DIRS | collect_files(target, exclude, extensions) | run_lang_files(target, extensions, repo_root, exclude, model, dry_run, force, no_llm, verbose, api_key) | run(target, levels, model, dry_run, exclude, force, no_llm, only_public, verbose, api_key, repo_root, extensions) | cmd_refresh(target, repo_root, exclude, dry_run, verbose) | (+15 more)
 used_by: codedna_tool/audit.py → _auto_detect_extensions, _get_extension, _normalize_extensions, _parse_existing_docstring, _parse_lang_header, _read_codedna_excludes, build_used_by, collect_files, scan_file, scan_file_lang
          codedna_tool/context.py → _get_extension, scan_file, scan_file_lang
          codedna_tool/languages/linker.py → _DEFAULT_SKIP_DIRS
@@ -12,7 +12,7 @@ used_by: codedna_tool/audit.py → _auto_detect_extensions, _get_extension, _nor
          tests/test_context.py → cmd_refresh
          tests/test_issues_4_6_7.py → _TOOL_FILES, _detect_ai_tools
          tests/test_language_adapters.py → collect_files
-         tests/test_linker.py → _USED_BY_CAP, _fmt_used_by, run_lang_files
+         tests/test_linker.py → _USED_BY_CAP, _fmt_used_by, cmd_refresh, run_lang_files
          tests/test_refresh.py → _parse_existing_docstring, _parse_lang_header, _rebuild_docstring, _rebuild_lang_header, _replace_lang_header
 wiki:    docs/wiki/cli.md
 rules:   L2 uses Python AST for .py and adapter-provided function metadata for supported source languages.
@@ -26,11 +26,11 @@ _parse_lang_header accepts BOTH single-line (// #) AND docblock (/** * */) heade
 LiteLLM and provider SDKs must be imported only when LLM() is instantiated.
 NEVER print `pip install codedna`: that PyPI name belongs to an unrelated project — use the git URL.
 Installed hooks must degrade to a no-op when the codedna CLI is not on PATH — never block an edit.
-agent:   claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | wire verify --changed/--base/--review-rules; summary counts errors and warnings separately
-claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | add `context` command and make the installed Claude PreToolUse hook call `codedna context --hook`
+agent:   claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | add `context` command and make the installed Claude PreToolUse hook call `codedna context --hook`
 claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | installed pre-commit hook no longer suggests the unrelated PyPI package
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add scan command; init on one file or subdirectory builds used_by from the whole project
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | byte-safe _write_source, used_by capped at 20, source-root suffix resolution shared in build_used_by
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_install | install works offline through hooks.py (script downloads removed); add `hook` command and gemini
 AST for structure (exports, used_by, candidates). Python only.
 LLM only for semantic content (rules:, function Rules:).
 Language adapters for non-Python files (TypeScript, Go, …) via languages/ package.
@@ -65,6 +65,13 @@ from datetime import date
 from pathlib import Path
 from typing import Optional
 
+from .hooks import (
+    HOOK_AGENTS,
+    add_instruction_block,
+    detect_running_agent,
+    hook_response,
+    install_hooks,
+)
 from .languages import SUPPORTED_EXTENSIONS, get_adapter
 from .languages.base import parse_codedna_comment_header
 from .manifest_store import (
@@ -1822,6 +1829,10 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
                                                   adapter.comment_prefix)
                 new_source = _replace_lang_header(source, fields, new_header)
 
+            # The parsed list loses its indentation, so equal headers can look different above.
+            if new_source == source:
+                continue
+
             if not dry_run:
                 _write_source(info.path, new_source)
 
@@ -1870,6 +1881,10 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
         # Replace in source
         source = info.path.read_text(encoding="utf-8-sig", errors="replace")
         new_source = inject_module_docstring(source, new_docstring)
+
+        # The parsed list loses its indentation, so equal headers can look different above.
+        if new_source == source:
+            continue
 
         if not dry_run:
             _write_source(info.path, new_source)
@@ -2054,27 +2069,16 @@ _TOOL_FILES = {
     "windsurf": (".windsurfrules", ".windsurfrules"),
     "roo":      (".roorules", ".roorules"),
     "opencode": ("AGENTS.md",   "AGENTS.md"),
+    "gemini":   ("AGENTS.md",   "GEMINI.md"),
     "agents":   [("AGENTS.md", "AGENTS.md"),
                  (".agent/workflows/codedna.md", ".agent/workflows/codedna.md")],
 }
 
 # Maps base tool name to its -hooks variant for auto-detect
-_TOOL_HOOKS_MAP = {
-    "claude": "claude-hooks",
-    "cursor": "cursor-hooks",
-    "copilot": "copilot-hooks",
-    "cline": "cline-hooks",
-    "opencode": "opencode-hooks",
-}
+_TOOL_HOOKS_MAP = {agent: f"{agent}-hooks" for agent in HOOK_AGENTS}
 
 # Maps -hooks variant back to its base tool (for auto-including the prompt file)
-_HOOKS_BASE_MAP = {
-    "claude-hooks": "claude",
-    "cursor-hooks": "cursor",
-    "copilot-hooks": "copilot",
-    "cline-hooks": "cline",
-    "opencode-hooks": "opencode",
-}
+_HOOKS_BASE_MAP = {hooks: agent for agent, hooks in _TOOL_HOOKS_MAP.items()}
 
 _POST_COMMIT_WIKI_HOOK = r'''#!/usr/bin/env bash
 # CodeDNA v0.9 post-commit hook — auto-syncs the project wiki.
@@ -2235,6 +2239,7 @@ def _detect_ai_tools(repo_root: Path) -> list[str]:
         "windsurf": [".windsurfrules", ".windsurf"],
         "roo":      [".roo", ".roorules"],
         "opencode": [".opencode"],
+        "gemini":   [".gemini"],
         # Antigravity uses .agent/ (singular) + GEMINI.md — see
         # https://antigravity.google/docs/rules-workflows
         "agents":   [".agent", "GEMINI.md", ".gemini"],
@@ -2250,239 +2255,8 @@ def _detect_ai_tools(repo_root: Path) -> list[str]:
     return list_str_detected_tools
 
 
-def _install_claude_hooks(repo_root: Path) -> int:
-    """Install hook scripts and settings.local.json for Claude Code.
-
-    Rules:   Do not overwrite settings.local.json if it exists — show merge instructions.
-             Scripts go in tools/ with chmod +x.
-    """
-    import stat
-    import urllib.request
-
-    str_tools_raw = "https://raw.githubusercontent.com/Larens94/codedna/main/tools"
-    int_count = 0
-
-    # Create tools/ directory
-    path_tools = repo_root / "tools"
-    path_tools.mkdir(exist_ok=True)
-
-    # Download hook scripts
-    hooks = {
-        "claude_hook_codedna.sh": "PostToolUse validation script",
-        "claude_hook_stop.sh": "Stop session-end protocol",
-        "validate_manifests.py": "Manifest validator",
-    }
-
-    for filename, desc in hooks.items():
-        path_dest = path_tools / filename
-        str_url = f"{str_tools_raw}/{filename}"
-        try:
-            urllib.request.urlretrieve(str_url, str(path_dest))
-            if filename.endswith(".sh"):
-                path_dest.chmod(path_dest.stat().st_mode | stat.S_IEXEC)
-            int_count += 1
-        except Exception as e:
-            print(f"  FAIL  {filename} — could not fetch: {e}")
-
-    if int_count > 0:
-        print(f"  OK    Claude Hooks -> tools/ ({int_count} files)")
-
-    # Crea o avvisa per settings.local.json
-    path_settings = repo_root / ".claude" / "settings.local.json"
-    if path_settings.exists():
-        print("  !!    .claude/settings.local.json already exists — merge hooks manually")
-        print("        See: https://github.com/Larens94/codedna#claude-code-hooks")
-    else:
-        path_settings.parent.mkdir(parents=True, exist_ok=True)
-        path_settings.write_text(_CLAUDE_HOOKS_SETTINGS, encoding="utf-8")
-        print("  OK    .claude/settings.local.json (hooks configured)")
-        int_count += 1
-
-    return int_count
-
-
-def _install_cursor_hooks(repo_root: Path) -> int:
-    """Installa hook scripts per Cursor."""
-    import stat
-    import urllib.request
-
-    str_raw = "https://raw.githubusercontent.com/Larens94/codedna/main/integrations/cursor-hooks"
-    str_tools_raw = "https://raw.githubusercontent.com/Larens94/codedna/main/tools"
-    int_count = 0
-
-    path_hooks = repo_root / ".cursor" / "hooks"
-    path_hooks.mkdir(parents=True, exist_ok=True)
-    path_tools = repo_root / "tools"
-    path_tools.mkdir(exist_ok=True)
-
-    files = [
-        (f"{str_raw}/after-file-edit.sh", path_hooks / "after-file-edit.sh"),
-        (f"{str_raw}/stop.sh", path_hooks / "stop.sh"),
-        (f"{str_tools_raw}/validate_manifests.py", path_tools / "validate_manifests.py"),
-    ]
-    for url, dest in files:
-        try:
-            urllib.request.urlretrieve(url, str(dest))
-            if dest.suffix == ".sh":
-                dest.chmod(dest.stat().st_mode | stat.S_IEXEC)
-            int_count += 1
-        except Exception as e:
-            print(f"  FAIL  {dest.name} — could not fetch: {e}")
-
-    if int_count > 0:
-        print(f"  OK    Cursor Hooks -> .cursor/hooks/ ({int_count} files)")
-    return int_count
-
-
-def _install_copilot_hooks(repo_root: Path) -> int:
-    """Installa hook scripts per GitHub Copilot."""
-    import stat
-    import urllib.request
-
-    str_raw = "https://raw.githubusercontent.com/Larens94/codedna/main/integrations/copilot-hooks"
-    str_tools_raw = "https://raw.githubusercontent.com/Larens94/codedna/main/tools"
-    int_count = 0
-
-    path_hooks = repo_root / ".github" / "hooks"
-    path_hooks.mkdir(parents=True, exist_ok=True)
-    path_tools = repo_root / "tools"
-    path_tools.mkdir(parents=True, exist_ok=True)
-
-    files = [
-        (f"{str_raw}/hooks.json", path_hooks / "hooks.json"),
-        (f"{str_raw}/codedna.sh", path_hooks / "codedna.sh"),
-        (f"{str_tools_raw}/validate_manifests.py", path_tools / "validate_manifests.py"),
-    ]
-    for url, dest in files:
-        try:
-            urllib.request.urlretrieve(url, str(dest))
-            if dest.suffix == ".sh":
-                dest.chmod(dest.stat().st_mode | stat.S_IEXEC)
-            int_count += 1
-        except Exception as e:
-            print(f"  FAIL  {dest.name} — could not fetch: {e}")
-
-    if int_count > 0:
-        print(f"  OK    Copilot Hooks -> .github/hooks/ ({int_count} files)")
-    return int_count
-
-
-def _install_cline_hooks(repo_root: Path) -> int:
-    """Installa hook scripts per Cline."""
-    import stat
-    import urllib.request
-
-    str_raw = "https://raw.githubusercontent.com/Larens94/codedna/main/integrations/cline-hooks"
-    int_count = 0
-
-    # .clinerules may be a flat file (prompt) — hooks require it to be a directory
-    path_clinerules = repo_root / ".clinerules"
-    if path_clinerules.exists() and path_clinerules.is_file():
-        # Move existing prompt file inside the new directory as rules.md
-        str_content = path_clinerules.read_text(encoding="utf-8", errors="replace")
-        path_clinerules.unlink()
-        path_clinerules.mkdir(parents=True, exist_ok=True)
-        (path_clinerules / "rules.md").write_text(str_content, encoding="utf-8")
-        print("  INFO  .clinerules converted: file -> directory (.clinerules/rules.md)")
-
-    path_hooks = path_clinerules / "hooks"
-    path_hooks.mkdir(parents=True, exist_ok=True)
-
-    files = [
-        (f"{str_raw}/PostToolUse.sh", path_hooks / "PostToolUse.sh"),
-        (f"{str_raw}/TaskStart.sh", path_hooks / "TaskStart.sh"),
-    ]
-    for url, dest in files:
-        try:
-            urllib.request.urlretrieve(url, str(dest))
-            dest.chmod(dest.stat().st_mode | stat.S_IEXEC)
-            int_count += 1
-        except Exception as e:
-            print(f"  FAIL  {dest.name} — could not fetch: {e}")
-
-    if int_count > 0:
-        print(f"  OK    Cline Hooks -> .clinerules/hooks/ ({int_count} files)")
-    return int_count
-
-
-def _install_opencode_hooks(repo_root: Path) -> int:
-    """Installa il plugin JS per OpenCode (.opencode/plugins/codedna.js)."""
-    import urllib.request
-
-    str_raw = "https://raw.githubusercontent.com/Larens94/codedna/main/integrations/opencode-plugin"
-    int_count = 0
-
-    path_plugins = repo_root / ".opencode" / "plugins"
-    path_plugins.mkdir(parents=True, exist_ok=True)
-
-    path_dest = path_plugins / "codedna.js"
-    str_url = f"{str_raw}/codedna.js"
-    try:
-        urllib.request.urlretrieve(str_url, str(path_dest))
-        int_count += 1
-        print("  OK    OpenCode Plugin -> .opencode/plugins/codedna.js")
-    except Exception as e:
-        print(f"  FAIL  codedna.js — could not fetch: {e}")
-
-    return int_count
-
-
-# Dispatch per hook installers
-_HOOK_INSTALLERS = {
-    "claude-hooks": _install_claude_hooks,
-    "cursor-hooks": _install_cursor_hooks,
-    "copilot-hooks": _install_copilot_hooks,
-    "cline-hooks": _install_cline_hooks,
-    "opencode-hooks": _install_opencode_hooks,
-}
-
-
-_CLAUDE_HOOKS_SETTINGS = r'''{
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [{
-          "type": "command",
-          "command": "codedna=\".codedna\"; if [[ -f \"$codedna\" ]]; then pkgs=$(grep -c 'purpose:' \"$codedna\" 2>/dev/null || echo 0); proj=$(grep '^project:' \"$codedna\" | head -1 | cut -d' ' -f2-); echo \"{\\\"hookSpecificOutput\\\":{\\\"hookEventName\\\":\\\"SessionStart\\\",\\\"additionalContext\\\":\\\"[CodeDNA] Project: $proj — $pkgs documented modules. Read .codedna and CLAUDE.md before editing source files. Every source edit requires updating agent: with today's date.\\\"}}\"; fi",
-          "timeout": 5
-        }]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Write|Edit",
-        "hooks": [{
-          "type": "command",
-          "command": "command -v codedna >/dev/null 2>&1 && codedna context --hook 2>/dev/null || true",
-          "timeout": 5
-        }]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Write",
-        "hooks": [{ "type": "command", "command": "bash tools/claude_hook_codedna.sh", "timeout": 10, "statusMessage": "CodeDNA v0.9 — validating annotations..." }]
-      },
-      {
-        "matcher": "Edit",
-        "hooks": [{ "type": "command", "command": "bash tools/claude_hook_codedna.sh", "timeout": 10, "statusMessage": "CodeDNA v0.9 — validating annotations..." }]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [{ "type": "command", "command": "bash tools/claude_hook_stop.sh", "timeout": 5, "statusMessage": "CodeDNA v0.9 — checking session end protocol..." }]
-      },
-      {
-        "hooks": [{
-          "type": "command",
-          "command": "echo '{\"systemMessage\": \"[CodeDNA] Remember: update .codedna with a new agent_sessions entry (agent, provider, date, session_id, task, changed, visited, message).\"}'",
-          "timeout": 5
-        }]
-      }
-    ]
-  }
-}
-'''
+# Rules: names accepted by --tools; the installers live in hooks.py and need no network.
+_HOOK_INSTALLERS = {f"{agent}-hooks": agent for agent in HOOK_AGENTS}
 
 
 def cmd_install(repo_root: Path, tools: list[str], skip_hook: bool = False,
@@ -2588,7 +2362,9 @@ def cmd_install(repo_root: Path, tools: list[str], skip_hook: bool = False,
         for tool in expanded_tools:
             # Gestione hook-based tools (claude-hooks, cursor-hooks, etc.)
             if tool in _HOOK_INSTALLERS:
-                int_count_installed += _HOOK_INSTALLERS[tool](repo_root)
+                for line in install_hooks(repo_root, _HOOK_INSTALLERS[tool]):
+                    print(line)
+                    int_count_installed += line.startswith("  OK")
                 continue
 
             if tool not in _TOOL_FILES:
@@ -2603,6 +2379,16 @@ def cmd_install(repo_root: Path, tools: list[str], skip_hook: bool = False,
 
             for str_remote_name, str_local_path in list_tuple_files:
                 path_dest = repo_root / str_local_path
+                if path_dest.is_dir():  # .clinerules may be a folder of rule files
+                    path_dest = path_dest / "rules.md"
+
+                # Rules: the block ships with the CLI, so it matches the installed commands, works
+                # offline, and is added to instruction files that already exist instead of skipping them.
+                if "workflows" not in str_local_path:
+                    str_state = add_instruction_block(path_dest)
+                    print(f"  {'SKIP' if str_state == 'unchanged' else 'OK  '}  {tool} -> {str_local_path} ({str_state})")
+                    int_count_installed += str_state != "unchanged"
+                    continue
 
                 if path_dest.exists():
                     print(f"  SKIP  {tool} ({str_local_path} already exists)")
@@ -2645,11 +2431,10 @@ def cmd_install(repo_root: Path, tools: list[str], skip_hook: bool = False,
         print("Nothing to install — CodeDNA is already set up.")
 
     print()
-    print("Next steps:")
-    print("  codedna init . --no-llm         # annotate code (free, no API key)")
-    print("  codedna init .                  # annotate with AI-generated rules:")
-    print("  codedna manifest .              # generate .codedna package map")
-    print("  codedna check .                 # verify coverage")
+    print("Your agent uses CodeDNA from its next session. Start a new one.")
+    print("Headers are added file by file as the agent works. To add them all now:")
+    print("  codedna init . --no-llm         # free, no API key, touches every source file")
+    print("  codedna scan .                  # read-only: the files that most need a written rule")
     return 0
 
 
@@ -3355,7 +3140,7 @@ def main():
     )
     install_p.add_argument(
         "--tools", nargs="*", default=None,
-        help="AI tools: claude codex aider cursor copilot cline windsurf roo opencode agents, their supported *-hooks variants, or all (default: auto-detect). 'agents' installs the Antigravity workflow.",
+        help="AI tools: claude codex aider cursor copilot cline windsurf roo opencode gemini agents, their supported *-hooks variants, or all (default: auto-detect). 'agents' installs the Antigravity workflow.",
     )
     install_p.add_argument("--skip-hook", action="store_true", help="Skip pre-commit hook installation")
     install_p.add_argument("--skip-prompt", action="store_true", help="Skip AI tool prompt installation")
@@ -3624,6 +3409,17 @@ def main():
     context_p.add_argument("--hook", action="store_true",
                            help="Read a PreToolUse hook event on stdin and emit additionalContext JSON")
 
+    hook_p = subs.add_parser(
+        "hook", help="Answer an agent's hook event (called by the hooks that `codedna install` writes)",
+        description=(
+            "Reads one hook event as JSON on stdin and prints the rules in that agent's own format.\n"
+            "Silent when there is nothing to add. Always exits 0."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    # Rules: no argparse choices — an unknown name must not turn into a failing hook (exit 2 blocks edits).
+    hook_p.add_argument("agent", help="One of: " + ", ".join(HOOK_AGENTS))
+
     doctor_p = subs.add_parser(
         "doctor", help="Check manifest, adapters, hooks, CI, and lock configuration",
         description=(
@@ -3665,6 +3461,16 @@ def main():
             return 2
         report = scan_report(root, args.extensions, list(args.exclude), args.top)
         print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else render_scan(report))
+        return 0
+
+    if args.command == "hook":
+        # Rules: a hook must never fail the agent — bad input, no project, any error: print nothing, exit 0.
+        try:
+            payload = hook_response(args.agent, json.loads(sys.stdin.read() or "{}"), Path.cwd())
+        except (ValueError, OSError, AttributeError):
+            payload = None
+        if payload:
+            print(json.dumps(payload, ensure_ascii=False))
         return 0
 
     if args.command == "context":
@@ -3821,6 +3627,10 @@ def main():
         # Resolve tools list
         if args.tools is None:
             list_str_tools = _detect_ai_tools(path_repo_root)
+            # An agent running this command is the best evidence of which tool is in use.
+            str_running = detect_running_agent(os.environ)
+            if str_running and str_running not in list_str_tools:
+                list_str_tools.append(str_running)
             if not list_str_tools:
                 list_str_tools = ["codex"]  # safest cross-vendor default: instructions only
                 print("  No AI tool detected — installing cross-vendor AGENTS.md")

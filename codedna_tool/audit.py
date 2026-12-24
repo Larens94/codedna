@@ -3,6 +3,7 @@
 exports: class AuditIssue | changed_files(project_root, base) | _FIELD_LINE | _REVIEW_FIELDS | _HEADER_SCAN_LINES | rules_review(project_root, rel) | verify_repository(root, extensions, exclude, changed_base, review_rules) | impact_report(root, query, extensions, exclude) | doctor_report(root)
 used_by: codedna_tool/cli.py → _project_root, doctor_report, impact_report, verify_repository
          codedna_tool/context.py → _declared_fields, _project_root, _value
+         codedna_tool/hooks.py → _project_root
          codedna_tool/scan.py → _declared_fields, _project_root, _scan_repository, _value
          tests/test_audit.py → doctor_report, impact_report, verify_repository
          tests/test_context.py → verify_repository

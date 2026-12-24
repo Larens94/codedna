@@ -18,7 +18,7 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/scripts/pre-edit-check.sh",
-            "timeout": 5
+            "timeout": 15
           }
         ]
       }

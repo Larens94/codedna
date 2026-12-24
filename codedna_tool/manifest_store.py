@@ -2,6 +2,7 @@
 
 exports: DEFAULT_MAX_AGENT_SESSIONS | _TOP_LEVEL_KEY_RE | _SESSION_START_RE | manifest_lock(path) | read_max_agent_sessions(content) | parse_agent_sessions(content) | replace_agent_sessions(content, sessions, limit) | replace_top_level_section(content, generated, key) | atomic_write_text(path, content) | mutate_manifest(path, transform) | append_session(path, session) | prune_sessions(path, limit)
 used_by: codedna_tool/cli.py → append_session, atomic_write_text, mutate_manifest, parse_agent_sessions, prune_sessions, replace_agent_sessions, replace_top_level_section
+         codedna_tool/hooks.py → atomic_write_text
          tests/test_manifest_store.py → append_session, atomic_write_text, parse_agent_sessions, prune_sessions, read_max_agent_sessions, replace_agent_sessions, replace_top_level_section
 related: codedna_tool/cli.py — generates structural manifest sections
 rules:   Every .codedna mutation MUST hold the sibling .codedna.lock exclusively.

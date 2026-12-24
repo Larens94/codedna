@@ -61,26 +61,26 @@ Il premio si sblocca con **≥5 submission valide**. Durata: **1 mese**.
 
 ### Installazione consigliata — valida per ogni agente
 
-Installa prima la CLI, poi l'integrazione nativa del tool usato nel repository:
+Due comandi. Il secondo riconosce l'agente che usi e lo configura:
 
 ```bash
-pipx install git+https://github.com/Larens94/codedna.git
-codedna install --path . --tools codex --no-wiki-sync  # sostituisci codex usando la tabella
-codedna init . --no-llm
-codedna doctor --path .
+pipx install git+https://github.com/Larens94/codedna.git   # Python 3.11+
+codedna install
 ```
 
-| Agente | Comando di installazione |
-|-------|---------|
-| **Claude Code** | `claude plugin marketplace add Larens94/codedna && claude plugin install codedna@codedna` |
-| **Codex** | `codedna install --path . --tools codex --no-wiki-sync` |
-| **OpenCode** | `codedna install --path . --tools opencode --no-wiki-sync` |
-| **Aider** | `codedna install --path . --tools aider --no-wiki-sync`, poi `aider --read AGENTS.md` |
-| **Cursor** | `codedna install --path . --tools cursor --no-wiki-sync` |
-| **Copilot** | `codedna install --path . --tools copilot --no-wiki-sync` |
-| **Cline** | `codedna install --path . --tools cline --no-wiki-sync` |
-| **Windsurf** | `codedna install --path . --tools windsurf --no-wiki-sync` |
-| **Antigravity** | `codedna install --path . --tools agents --no-wiki-sync` |
+Dalla sessione successiva l'agente riceve, mentre lavora, le regole del file e dei file che importa. Gli header vengono aggiunti un file alla volta. Per aggiungerli tutti subito: `codedna init . --no-llm` (modifica ogni file sorgente).
+
+I tuoi testi e i tuoi hook restano: `codedna install` aggiunge solo un blocco delimitato e i propri hook. Per scegliere l'agente a mano: `codedna install --tools cursor codex`.
+
+| Agente | `--tools` | Quando riceve le regole |
+|---|---|---|
+| **Claude Code** | `claude` | prima di ogni modifica |
+| **Codex** | `codex` | prima di ogni modifica; approva gli hook una volta in `/hooks` |
+| **Cline** | `cline` | quando legge o modifica un file, dal passo successivo |
+| **Cursor, Copilot, Gemini CLI, OpenCode** | `cursor` `copilot` `gemini` `opencode` | quando legge un file |
+| **Aider, Windsurf, Roo Code, Antigravity** | `aider` `windsurf` `roo` `agents` | solo istruzioni |
+
+Provato in una sessione reale: Claude Code. Per gli altri i formati seguono i pacchetti pubblicati (Cursor: la documentazione), ma non è stata fatta una sessione reale.
 
 > **Claude Code:** dopo aver installato il plugin, avvia una nuova sessione o esegui `/clear`. I comandi `/codedna:*` appartengono al plugin Claude; tutti gli altri agenti usano i comandi CLI `codedna ...`.
 

@@ -3,6 +3,7 @@
 exports: RULE_TEST_MARK | _LINK_LINE | _RULES_START | _MODULE_RULE_LINES | _HOOK_CHAR_LIMIT | _HOOK_MODULE_RULE_LINES | _HOOK_SYMBOL_RULE_LINES | rule_test_links(text) | python_docstring_links(source) | check_rule_test_link(project_root, link) | context_report(root, target) | render_context(report, limit, module_cap, symbol_cap) | hook_payload(root, event)
 used_by: codedna_tool/audit.py → check_rule_test_link, python_docstring_links, rule_test_links
          codedna_tool/cli.py → context_report, hook_payload, render_context
+         codedna_tool/hooks.py → hook_payload
          tests/test_context.py → check_rule_test_link, context_report, hook_payload, render_context, rule_test_links
 related: codedna_tool/audit.py — impact_report walks used_by (who calls me); this walks deps (whom I call)
 rules:   Strictly read-only. For Python, TS/JS and Ruby requires only the target and its direct imports are

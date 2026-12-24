@@ -6,6 +6,8 @@ All notable changes to CodeDNA will be documented in this file.
 
 ### Added
 
+- **`codedna install` sets up the agent you use, with no options.** It recognises the agent from the project or from the shell it runs in, works offline, and adds a marked block to an existing `CLAUDE.md`, `AGENTS.md` or similar instead of skipping it. Existing settings are merged. New: Codex hooks and Gemini CLI (`--tools gemini`).
+- **`codedna hook <agent>`** answers the hook events of Claude Code, Codex, Cursor, Copilot, Cline, Gemini CLI and OpenCode in each one's own format, so all seven are shown the rules `codedna context` finds. Tested in live sessions with Claude Code only.
 - **Dependency graph for ten more file families.** `used_by:`, `impact`, `context`, `scan` and `verify` now resolve Go modules, Java and Kotlin packages (including Kotlin Multiplatform source sets), C# namespaces, PHP namespaces, Rust crates and modules, Swift modules, Ruby load paths and Rails autoloading, and in JavaScript/TypeScript `require()`, `export … from`, dynamic `import()`, `tsconfig` paths and workspace packages. References inside the same package, which need no import, are followed too. Compared with what the language's own compiler or parser reports (precision / recall): gson 100/100, Guzzle 100/100, Laravel 100/99.9, hono 100/99.1, Hugo 98.8/99.6, cobra 98/98, gin 88.6/98.7 (files that replace each other under build tags count as wrong). Rust, Kotlin, C#, Swift and Rails were checked on samples from real projects, not measured this way. Plain text only: no compiler or toolchain is run. **After upgrading, run `codedna refresh .`** to fill in the callers that were missing.
 
 ### Changed
@@ -14,6 +16,8 @@ All notable changes to CodeDNA will be documented in this file.
 
 ### Fixed
 
+- **Cursor and Cline hooks written by `codedna install` now have the file names those agents look for.** Cursor had no `hooks.json`, and the Cline scripts ended in `.sh`. Run `codedna install` again to replace them.
+- **`integrations/install.sh` no longer overwrites an existing `CLAUDE.md`.** It installs the CLI and hands over to `codedna install`.
 - **Annotating a file no longer damages it.** A byte order mark, common in C#, ended up in the middle of the code; Windows line endings were rewritten; files that are not UTF-8 lost their accented characters. The first two are now preserved and the third kind is skipped with a message.
 - **Headers in Blade, Handlebars, Jinja, ERB, Razor, Vue and Svelte files are read by `verify` and `refresh`.** They were always reported as `missing_header`.
 - **`init`, `refresh` and `verify` resolve source-root imports the same way**, so `verify` no longer reports drift that `refresh` cannot fix.

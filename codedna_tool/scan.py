@@ -13,7 +13,7 @@ buggy or risky: a missing rule means "nobody wrote it down", not "something is w
 Test files never rank and never count as dependents — they inflate the ranking.
 agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add zero-write hotspot report for first contact with a repository
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | recognise Foo.Tests, jvmTest and FooTests as test folders; graph now covers same-package references
-message: 
+message:
 """
 
 from __future__ import annotations

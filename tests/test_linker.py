@@ -1,11 +1,11 @@
 """test_linker.py — Import resolution per language, header size and byte-safe writes.
 
-exports: CASES | test_edges_point_to_declaring_files(tmp_path, language) | test_init_then_verify_is_clean(tmp_path, language) | test_production_code_never_links_to_tests(tmp_path) | test_reset_index_sees_new_files(tmp_path) | test_used_by_is_capped_production_first_and_verifies(tmp_path) | test_annotating_keeps_bom_and_crlf(tmp_path) | test_non_utf8_source_is_never_rewritten(tmp_path) | test_template_header_is_verified_and_refreshed_in_place(tmp_path, name, extension) | test_init_and_verify_agree_on_source_root_imports(tmp_path)
+exports: CASES | test_edges_point_to_declaring_files(tmp_path, language) | test_init_then_verify_is_clean(tmp_path, language) | test_production_code_never_links_to_tests(tmp_path) | test_reset_index_sees_new_files(tmp_path) | test_used_by_is_capped_production_first_and_verifies(tmp_path) | test_annotating_keeps_bom_and_crlf(tmp_path) | test_non_utf8_source_is_never_rewritten(tmp_path) | test_template_header_is_verified_and_refreshed_in_place(tmp_path, name, extension) | test_init_and_verify_agree_on_source_root_imports(tmp_path) | test_second_refresh_changes_nothing(tmp_path, capsys)
 used_by: none
 rules:   Each language case builds a tiny repo and asserts exact file edges, including the ones that
 must NOT exist. Accuracy on real repositories was measured against compilers, not here.
 agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | cover ten languages, reset_index, used_by cap, BOM/CRLF/non-UTF-8 writes
-message: 
+message:
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from __future__ import annotations
 import pytest
 
 from codedna_tool.audit import _scan_repository, verify_repository
-from codedna_tool.cli import _USED_BY_CAP, _fmt_used_by, run_lang_files
+from codedna_tool.cli import _USED_BY_CAP, _fmt_used_by, cmd_refresh, run_lang_files
 
 
 def _write(root, files):
@@ -199,3 +199,10 @@ def test_init_and_verify_agree_on_source_root_imports(tmp_path):
     run_lang_files(tmp_path, [".blade.php"], tmp_path, [], None, False, False, True, False, None)
     assert "used_by: views/table.blade.php" in (tmp_path / "views/partials/row.blade.php").read_text(encoding="utf-8")
     assert verify_repository(tmp_path, [".blade.php"])["issues"] == []
+
+
+def test_second_refresh_changes_nothing(tmp_path, capsys):
+    _write(tmp_path, {"x.ts": "export const x = 1\n", "a.ts": "import './x'\n", "b.ts": "import './x'\n"})
+    run_lang_files(tmp_path, [".ts"], tmp_path, [], None, False, False, True, False, None)
+    cmd_refresh(tmp_path, tmp_path, [], False, False)
+    assert "Refreshed 0 files" in capsys.readouterr().out

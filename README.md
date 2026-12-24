@@ -70,31 +70,36 @@ codedna scan .
 
 ### Recommended setup — works with every agent
 
-Install the CLI once, then install the instructions and optional hooks for the tool used in this repository:
+Two commands. The second one finds the agent you use and sets it up:
 
 ```bash
-pipx install git+https://github.com/Larens94/codedna.git   # requires Python 3.11+; isolated install (avoids global env conflicts)
-codedna install --path . --tools codex --no-wiki-sync     # replace codex using the table below
-codedna init . --no-llm                                   # annotate every auto-detected language
-codedna doctor --path .                                   # confirm the setup
+pipx install git+https://github.com/Larens94/codedna.git   # Python 3.11+
+codedna install
 ```
 
-`codedna install` creates `.codedna`, installs the Git pre-commit gate, and adds the native instruction file for the selected agent. It preserves existing instruction files and Git hooks instead of overwriting them.
+Or paste this to your agent: *"Run `pipx install git+https://github.com/Larens94/codedna.git` and then `codedna install` in this repository."*
 
-| Agent/tool | `--tools` value | Installed integration |
-|---|---|---|
-| **Claude Code** | `claude` | `CLAUDE.md` + active hooks |
-| **Codex** | `codex` | cross-vendor `AGENTS.md` |
-| **OpenCode** | `opencode` | `AGENTS.md` + active JS plugin |
-| **Aider** | `aider` | `AGENTS.md`; start with `aider --read AGENTS.md` or configure `read: AGENTS.md` |
-| **Cursor** | `cursor` | `.cursorrules` + active hooks |
-| **GitHub Copilot** | `copilot` | Copilot instructions + active hooks |
-| **Cline** | `cline` | Cline rules + active hooks |
-| **Windsurf** | `windsurf` | `.windsurfrules` (instructions only) |
-| **Roo Code** | `roo` | `.roorules` (instructions only) |
-| **Antigravity** | `agents` | `AGENTS.md` + `.agent/workflows/codedna.md` |
+From its next session the agent is told the rules of a file, and of the files it imports, while it works. Headers are added file by file as it edits. To add them all at once, run `codedna init . --no-llm`; it touches every source file.
 
-Use multiple values for mixed teams, for example `codedna install --path . --tools claude codex opencode --no-wiki-sync`. Use `--tools all` only when the repository is genuinely edited with every supported tool.
+`codedna install` creates `.codedna`, adds the Git pre-commit check, adds a short marked block to the agent's instruction file and merges its hooks into the settings you already have. Your own text and hooks stay. Commits that include a source file without a header are stopped with the command that fixes it; use `--skip-hook` to leave that check out.
+
+| Agent | `--tools` | Instructions | When the rules reach the agent |
+|---|---|---|---|
+| **Claude Code** | `claude` | `CLAUDE.md` | before each edit |
+| **Codex** | `codex` | `AGENTS.md` | before each edit; approve the hooks once in `/hooks` |
+| **Cline** | `cline` | `.clinerules` | when it reads or edits a file, from the next step |
+| **Cursor** | `cursor` | `.cursorrules` | when it reads a file |
+| **GitHub Copilot** | `copilot` | `.github/copilot-instructions.md` | when it reads a file |
+| **Gemini CLI** | `gemini` | `GEMINI.md` | when it reads a file |
+| **OpenCode** | `opencode` | `AGENTS.md` | when it reads a file |
+| **Aider** | `aider` | `AGENTS.md`; start with `aider --read AGENTS.md` | instructions only |
+| **Windsurf** | `windsurf` | `.windsurfrules` | instructions only |
+| **Roo Code** | `roo` | `.roorules` | instructions only |
+| **Antigravity** | `agents` | `AGENTS.md` + `.agent/workflows/codedna.md` | instructions only |
+
+Tested in a live session: Claude Code. For the other agents the message formats follow their published packages (Cursor: its documentation), but no live session was run. Please [report](https://github.com/Larens94/codedna/issues) what you see.
+
+Use multiple values for mixed teams, for example `codedna install --tools claude codex opencode`. Use `--tools all` only when the repository is genuinely edited with every supported tool.
 
 ### Claude Code plugin — interactive alternative
 
