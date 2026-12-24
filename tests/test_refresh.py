@@ -1,15 +1,14 @@
 """test_refresh.py — Tests for codedna refresh command and relative import resolution.
 
-exports: PYTHON | run_codedna() | class TestRefresh | class TestRelativeImports | class TestReducedHeader | class TestCrossLanguageRefresh | class TestRefreshPreservesLLMAnnotations | class TestRefreshPreserveMatrix | class TestHasCodednaHeader | class TestRelatedField | class TestWikiField | class TestDocblockHeader
+exports: PYTHON | run_codedna() | class TestRefresh | class TestRelativeImports | class TestReducedHeader | class TestCrossLanguageRefresh | class TestRefreshPreservesLLMAnnotations | class TestRefreshPreserveMatrix | class TestHasCodednaHeader | class TestRelatedField | class TestWikiField | class TestDocblockHeader | class TestLastCallerRemoved
 used_by: none
 rules:   Tests verify that refresh updates exports/used_by without touching rules/agent/message.
 Tests also verify Python relative imports (from .module) are resolved correctly.
-agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_002 | updated TestReducedHeader: all languages now emit full headers (exports+used_by+rules+agent); updated validator test to require full PHP header
-claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_l0meta | remove .rs from TestReducedHeader ext list — Rust removed from registry
-claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_wiki | add TestWikiField — 4 tests for the experimental wiki: pointer field (parse, rebuild, refresh preservation, opt-in absence)
+agent:   claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_wiki | add TestWikiField — 4 tests for the experimental wiki: pointer field (parse, rebuild, refresh preservation, opt-in absence)
 claude-sonnet-4-6 | anthropic | 2026-04-22 | s_20260422_refresh | add TestRefreshPreservesLLMAnnotations — 3 regression tests for bug where refresh degraded real annotations to "none" on PHP config + Python files with no AST importers
 claude-sonnet-4-6 | anthropic | 2026-04-22 | s_20260422_matrix | add TestRefreshPreserveMatrix — exhaustive 14-case matrix covering Python+PHP paths, all combinations of old/new exports/used_by values (preserve vs update vs no-change)
 gpt-5 | openai | 2026-08-27 | s_20260827_header_parser | cover compact PHPDoc and JSDoc L1 headers whose inner lines omit leading stars
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_lastcaller | TestLastCallerRemoved: refresh and verify agree when no importer is left
 message:
 """
 
@@ -879,3 +878,62 @@ agent:   test | openai | 2026-08-27 | s_test | regression
         fields = _parse_lang_header(source, "//")
         assert fields is not None
         assert "ContextCompactionActivity" in fields["exports"]
+
+
+class TestLastCallerRemoved:
+    """A file whose last caller is gone: refresh writes none, and verify agrees with refresh."""
+
+    HEADER = "exports: price\nused_by: {}\nrules:   none\nagent:   t | t | 2026-01-01 | s | t\n"
+
+    def _project(self, tmp_path, used_by, caller):
+        (tmp_path / "billing.py").write_text(
+            f'"""billing.py — Prices.\n\n{self.HEADER.format(used_by)}"""\n\ndef price():\n    return 1\n')
+        (tmp_path / "shop.py").write_text(
+            f'"""shop.py — Shop.\n\nexports: none\nused_by: none\nrules:   none\nagent:   t\n"""\n{caller}\n')
+
+    def _refresh(self, tmp_path):
+        from codedna_tool.audit import verify_repository
+
+        before = verify_repository(tmp_path)
+        assert run_codedna("refresh", str(tmp_path))[0] == 0
+        return before, verify_repository(tmp_path), (tmp_path / "billing.py").read_text()
+
+    def test_caller_that_stopped_importing_is_removed(self, tmp_path):
+        self._project(tmp_path, "shop.py → price", "_x = 1")
+        before, after, text = self._refresh(tmp_path)
+        assert [issue["code"] for issue in before["issues"]] == ["used_by_drift"]
+        assert "used_by: none" in text and after["issues"] == []
+
+    def test_non_python_caller_is_removed(self, tmp_path):
+        head = "// {0} — X.\n//\n// exports: {1}\n// used_by: {2}\n// rules:   none\n// agent:   t\n\n"
+        (tmp_path / "money.ts").write_text(head.format("money.ts", "price", "shop.ts") + "export function price() {}\n")
+        (tmp_path / "shop.ts").write_text(head.format("shop.ts", "none", "none") + "const x = 1;\n")
+        assert run_codedna("refresh", str(tmp_path))[0] == 0
+        assert "// used_by: none" in (tmp_path / "money.ts").read_text()
+
+    def test_deleted_caller_is_removed(self, tmp_path):
+        import subprocess
+
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path, check=True,
+                           capture_output=True)
+
+        self._project(tmp_path, "shop.py → price", "from billing import price")
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-qm", "x")
+        (tmp_path / "shop.py").unlink()
+        _before, after, text = self._refresh(tmp_path)
+        assert "used_by: none" in text and after["issues"] == []
+
+    def test_callers_the_sources_cannot_disprove_stay_as_warning(self, tmp_path):
+        self._project(tmp_path, "shop.py → price\n         external/app.py → boot\n         cron job, nightly",
+                      "_handler = 'billing.price'")
+        _before, after, text = self._refresh(tmp_path)
+        assert all(item in text for item in ("shop.py → price", "external/app.py → boot", "cron job, nightly"))
+        assert after["ok"] and [issue["code"] for issue in after["issues"]] == ["used_by_unproven"]
+
+    def test_note_after_none_is_kept(self, tmp_path):
+        self._project(tmp_path, "none (entry-point script)", "_x = 1")
+        _before, after, text = self._refresh(tmp_path)
+        assert "used_by: none (entry-point script)" in text and after["issues"] == []

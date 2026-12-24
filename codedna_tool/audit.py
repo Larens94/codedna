@@ -1,7 +1,7 @@
 """audit.py — Verify CodeDNA drift, impact, and installation health without writes.
 
-exports: class AuditIssue | changed_files(project_root, base) | _FIELD_LINE | _REVIEW_FIELDS | _HEADER_SCAN_LINES | rules_review(project_root, rel) | verify_repository(root, extensions, exclude, changed_base, review_rules) | impact_report(root, query, extensions, exclude) | doctor_report(root)
-used_by: codedna_tool/cli.py → _project_root, doctor_report, impact_report, verify_repository
+exports: class AuditIssue | changed_files(project_root, base) | _FIELD_LINE | _REVIEW_FIELDS | _HEADER_SCAN_LINES | rules_review(project_root, rel) | unproven_callers(callers, target, infos, root) | prune_used_by(declared, target, infos, root) | verify_repository(root, extensions, exclude, changed_base, review_rules) | impact_report(root, query, extensions, exclude) | doctor_report(root)
+used_by: codedna_tool/cli.py → _project_root, doctor_report, impact_report, prune_used_by, verify_repository
          codedna_tool/context.py → _declared_fields, _project_root, _value
          codedna_tool/hooks.py → _project_root
          codedna_tool/scan.py → _declared_fields, _project_root, _scan_repository, _value
@@ -9,6 +9,7 @@ used_by: codedna_tool/cli.py → _project_root, doctor_report, impact_report, ve
          tests/test_context.py → verify_repository
          tests/test_hooks.py → doctor_report
          tests/test_linker.py → _scan_repository, verify_repository
+         tests/test_refresh.py → verify_repository
          tests/test_scan.py → verify_repository
 related: codedna_tool/cli.py — owns structural scanners and adapter registry
 codedna_tool/context.py — owns ↳ rule→test link parsing; import it lazily (it imports this module)
@@ -17,12 +18,13 @@ Error severities determine exit codes; warnings never silently become errors.
 ↳ tests/test_audit.py::test_review_rules_warns_only_when_body_outruns_header
 verify MUST be clean right after `codedna init`: never report drift that refresh cannot fix.
 ↳ tests/test_audit.py::test_verify_is_clean_right_after_init
+A caller without an import is an error only if unproven_callers() lets refresh drop it, else a warning.
+↳ tests/test_refresh.py::TestLastCallerRemoved
 rules_review is a git-blame REVIEW SIGNAL (body newer than rules:/agent: lines) — it is always
 severity "warning" and must never be worded as "the rule is false".
 --changed narrows what is REPORTED, not what is scanned: the import graph still needs every file.
 Git is optional: outside a work tree emit one git_unavailable warning, never raise.
-agent:   claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | verify reports rule_test_missing for ↳ links whose test file or test name no longer exists
-claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | fix verify crash on module-level with and false export_drift right after init
+agent:   claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | fix verify crash on module-level with and false export_drift right after init
 message: "Semantic rule truth is intentionally out of scope until evidence/schema exists."
 message: "@prev: still out of scope — rules_review only proves the body changed after rules:/agent: were last touched."
 message: "block-comment template headers ({{!-- --}}, {{-- --}}) are written by init but not parsed by verify: false missing_header on Laravel and Express"
@@ -30,6 +32,7 @@ message: "--changed still pays a full scan; a persisted per-file scan cache is t
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read capped used_by and BOM files; suffix resolution now lives in cli.build_used_by
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_features | doctor reports which agents have a CodeDNA hook
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | scan through cli.scan_files, parallel on large repositories
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_lastcaller | unproven_callers: one criterion for verify and refresh when no importer is left
 """
 
 from __future__ import annotations
@@ -345,6 +348,72 @@ def _declared_caller_paths(value: str) -> set[str]:
     return paths
 
 
+def _reference_text(path: Path) -> str:
+    """Return the text in which a caller could still name a file without a resolved import.
+
+    Rules:   Python imports are resolved exactly, so only import lines and strings (dynamic
+             imports, settings) count there, never docstrings. Other languages: the whole text.
+    """
+    source = path.read_text(encoding="utf-8-sig", errors="replace")
+    if path.suffix != ".py":
+        return source
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError):
+        return source
+    prose = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+    parts = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            parts.append(ast.unparse(node))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose:
+            parts.append(node.value)
+    return "\n".join(parts)
+
+
+def unproven_callers(callers: set[str], target, infos: dict, root: Path) -> set[str]:
+    """Return the declared callers that the sources cannot disprove.
+
+    Rules:   refresh keeps these and verify only warns about them: MUST stay the one criterion for both.
+             Disproved means: the caller was scanned and does not refer to this file or its exports, or git
+             shows it was deleted. Prose, external and excluded callers can only be judged by a reader.
+             ↳ tests/test_refresh.py::TestLastCallerRemoved
+    """
+    stem = target.path.name.split(".", 1)[0]
+    names = {target.path.parent.name if stem in {"__init__", "index", "mod", "lib"} else stem}
+    for export in target.exports:
+        names.update(re.findall(r"\w+", export.split("(", 1)[0])[-1:])
+    mentions = re.compile(r"\b(?:" + "|".join(sorted(map(re.escape, names - {""}))) + r")\b")
+    kept = set()
+    for caller in callers:
+        matches = [rel for rel in infos if rel == caller or rel.endswith("/" + caller)]
+        if matches:
+            if any(mentions.search(_reference_text(infos[rel].path)) for rel in matches):
+                kept.add(caller)
+        elif re.search(r"\s", caller) or not re.search(r"\.\w+$", caller) or (root / caller).exists():
+            kept.add(caller)
+        else:
+            pathspec = f":(glob)**/{caller}"
+            present = [rel for rel in (_git(root, "ls-files", "--", pathspec) or "").splitlines()
+                       if (root / rel).exists()]
+            if present or not (_git(root, "log", "-1", "--format=%h", "--", pathspec) or "").strip():
+                kept.add(caller)
+    return kept
+
+
+def prune_used_by(declared: str, target, infos: dict, root: Path) -> str:
+    """Return a used_by value without disproved callers, for a file with no importer left.
+
+    Rules:   Return "none" only when no declared caller survives; keep surviving lines word for word.
+    """
+    callers = _declared_caller_paths(declared)
+    if not callers:  # e.g. "none (entry-point script)"
+        return declared
+    kept = unproven_callers(callers, target, infos, root)
+    lines = [line.strip() for line in declared.splitlines() if _declared_caller_paths(line) & kept]
+    return "\n         ".join(lines) or "none"
+
+
 def _resolve_declared_callers(declared: set[str], actual: set[str]) -> set[str]:
     """Resolve headers generated from a package subroot against repo-relative paths."""
     resolved = set()
@@ -474,6 +543,15 @@ def verify_repository(root: Path, extensions: Optional[list[str]] = None,
         if not bool_is_changed:
             stale_callers = _mentions(stale_callers, changed)
             missing_callers &= changed
+        if stale_callers and not actual_callers:
+            # Rules: refresh keeps these on purpose, so they MUST NOT be an error.
+            unproven = unproven_callers(stale_callers, info, infos, project_root)
+            stale_callers -= unproven
+            if unproven:
+                issues.append(AuditIssue(
+                    "warning", "used_by_unproven", rel,
+                    f"no import found, check by hand: {sorted(unproven)!r}",
+                ))
         if stale_callers or missing_callers:
             issues.append(AuditIssue(
                 "error", "used_by_drift", rel,

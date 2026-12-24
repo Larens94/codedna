@@ -28,11 +28,11 @@ _parse_lang_header accepts BOTH single-line (// #) AND docblock (/** * */) heade
 LiteLLM and provider SDKs must be imported only when LLM() is instantiated.
 NEVER print `pip install codedna`: that PyPI name belongs to an unrelated project — use the git URL.
 Installed hooks must degrade to a no-op when the codedna CLI is not on PATH — never block an edit.
-agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add scan command; init on one file or subdirectory builds used_by from the whole project
-claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | byte-safe _write_source, used_by capped at 20, source-root suffix resolution shared in build_used_by
+agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | byte-safe _write_source, used_by capped at 20, source-root suffix resolution shared in build_used_by
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_install | install works offline through hooks.py (script downloads removed); add `hook` command and gemini
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_features | commit check blocks only on missing headers, updates older copies; install ignores the lock file
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | scan_file_lang link= selects full, single-file or no import resolution
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_lastcaller | refresh drops disproved callers instead of keeping every old used_by
 AST for structure (exports, used_by, candidates). Python only.
 LLM only for semantic content (rules:, function Rules:).
 Language adapters for non-Python files (TypeScript, Go, …) via languages/ package.
@@ -155,10 +155,10 @@ def _resolve_dep(module: str, repo_root: Path, top_pkg: str) -> Optional[str]:
 def _extract_funcs(tree: ast.AST, source_lines: list[str]) -> list[FuncInfo]:
     funcs = []
 
-    def _walk(node, in_class=False):
+    def _walk(node):
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.ClassDef):
-                _walk(child, in_class=True)
+                _walk(child)
             elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 # Body start
                 # Issue #14 (yuzi-co): when body[0] is itself a decorated
@@ -1827,6 +1827,8 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
     # Pass 2: build used_by graph from ALL files (Python + non-Python)
     ub_graph = build_used_by(infos)
 
+    from codedna_tool.audit import prune_used_by
+
     # Pass 3: determine which files to refresh
     if target.is_file():
         rel_target = str(target.relative_to(repo_root))
@@ -1868,12 +1870,12 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
             old_exp_val = old_exp.replace("exports:", "").strip() if old_exp else ""
             old_ub_val = old_ub.replace("used_by:", "").strip() if old_ub else ""
 
-            # Rules: never degrade a real annotation to "none" — if the parser
-            # finds nothing, trust the existing LLM-annotated value.
+            # Rules: exports the parser cannot see are kept; callers are dropped only
+            # when the sources disprove them (audit.unproven_callers, shared with verify).
             if new_exports == "none" and old_exp_val and old_exp_val != "none":
                 new_exports = old_exp_val
             if new_used_by == "none" and old_ub_val and old_ub_val != "none":
-                new_used_by = old_ub_val
+                new_used_by = prune_used_by(old_ub_val, info, infos, repo_root)
 
             if old_exp_val == new_exports and old_ub_val.split() == new_used_by.split():
                 if verbose:
@@ -1921,12 +1923,12 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
         old_exp_val = old_exports_raw.replace("exports:", "").strip() if old_exports_raw else ""
         old_ub_val = old_used_by_raw.replace("used_by:", "").strip() if old_used_by_raw else ""
 
-        # Rules: never degrade a real annotation to "none" — if the parser
-        # finds nothing, trust the existing LLM-annotated value.
+        # Rules: exports the parser cannot see are kept; callers are dropped only
+        # when the sources disprove them (audit.unproven_callers, shared with verify).
         if new_exports == "none" and old_exp_val and old_exp_val != "none":
             new_exports = old_exp_val
         if new_used_by == "none" and old_ub_val and old_ub_val != "none":
-            new_used_by = old_ub_val
+            new_used_by = prune_used_by(old_ub_val, info, infos, repo_root)
 
         if old_exp_val == new_exports and old_ub_val.split() == new_used_by.split():
             if verbose:
@@ -1945,13 +1947,12 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
             _write_source(info.path, new_source)
 
         updated += 1
-        if verbose or True:  # always show updates
-            changes = []
-            if old_exp_val != new_exports:
-                changes.append("exports")
-            if old_ub_val.split() != new_used_by.split():
-                changes.append("used_by")
-            print(f"  {'DRY ' if dry_run else ''}updated  {rel}  ({', '.join(changes)})")
+        changes = []
+        if old_exp_val != new_exports:
+            changes.append("exports")
+        if old_ub_val.split() != new_used_by.split():
+            changes.append("used_by")
+        print(f"  {'DRY ' if dry_run else ''}updated  {rel}  ({', '.join(changes)})")
 
     print()
     print(f"Refreshed {updated} files ({skipped} skipped, {len(targets)} total)")

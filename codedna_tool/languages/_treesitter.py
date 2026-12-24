@@ -15,12 +15,11 @@ extract_info() must never raise — return LangFileInfo(parseable=False) on fail
 tree-sitter 0.25+ API: Query(lang, pattern) → QueryCursor(query) → cursor.captures(node).
 _parse_cached() uses identity (is) check — callers must reuse the same bytes object
 within a single extract_info() call to get cache hits; re-parse on different object.
-agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | extended used_by to all 6 new tree-sitter adapters (PHP, Java, Rust, C#, Ruby, Kotlin)
-claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_002 | add _parse_cached() 1-entry cache — prevents parsing same bytes N times per extract_info() call
-claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_php2 | GATE 3: delegate inject_function_rules() to regex_fallback — enables L2 PHPDoc Rules: via TreeSitterPhpAdapter
+agent:   claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_php2 | GATE 3: delegate inject_function_rules() to regex_fallback — enables L2 PHPDoc Rules: via TreeSitterPhpAdapter
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | add _has_doc_block_above() + _fmt_sig() shared helpers — all 8 adapters use these for AST-based doc detection and full signature strings
 gpt-5 | openai | 2026-08-20 | s_20260820_hardening | align dependency rule with pyproject and the registry's mandatory AST adapters
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | an empty file read first no longer fails
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_lastcaller | removed the unused _query_names
 """
 
 from __future__ import annotations
@@ -143,20 +142,6 @@ class TreeSitterAdapter(LanguageAdapter):
             self._cached_tree = self._parser.parse(source_bytes)
             self._cached_src = source_bytes
         return self._cached_tree
-
-    def _query_names(self, source_bytes: bytes, query_str: str, capture_name: str = "name") -> list[str]:
-        """Run a tree-sitter query and return unique captured node texts."""
-        tree = self._parse_cached(source_bytes)
-        query = Query(self._language, query_str)
-        cursor = QueryCursor(query)
-        captures = cursor.captures(tree.root_node)
-        nodes = captures.get(capture_name, [])
-        seen: list[str] = []
-        for node in nodes:
-            text = node.text.decode("utf-8", errors="replace")
-            if text not in seen:
-                seen.append(text)
-        return seen
 
     def _query_strings(self, source_bytes: bytes, query_str: str, capture_name: str = "source") -> list[str]:
         """Run a tree-sitter query and return unique captured strings (stripped of quotes)."""

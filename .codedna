@@ -33,14 +33,6 @@ agent_sessions:
   - agent: "claude-opus-5-6"
     provider: "anthropic"
     date: "2026-12-24"
-    session_id: "s_20261224_langs"
-    task: "Resolve dependencies for ten more language families"
-    changed: ["CHANGELOG.md","README.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/context.py","codedna_tool/languages/__init__.py","codedna_tool/languages/_ts_csharp.py","codedna_tool/languages/_ts_go.py","codedna_tool/languages/_ts_java.py","codedna_tool/languages/_ts_kotlin.py","codedna_tool/languages/_ts_php.py","codedna_tool/languages/_ts_ruby.py","codedna_tool/languages/_ts_rust.py","codedna_tool/languages/_ts_typescript.py","codedna_tool/languages/axl.py","codedna_tool/languages/base.py","codedna_tool/languages/blade.py","codedna_tool/languages/csharp.py","codedna_tool/languages/erb.py","codedna_tool/languages/go.py","codedna_tool/languages/handlebars.py","codedna_tool/languages/java.py","codedna_tool/languages/jinja.py","codedna_tool/languages/php.py","codedna_tool/languages/razor.py","codedna_tool/languages/ruby.py","codedna_tool/languages/rust.py","codedna_tool/languages/swift.py","codedna_tool/languages/typescript.py","codedna_tool/languages/vbnet.py","codedna_tool/languages/vue.py","codedna_tool/scan.py","codedna_tool/wiki.py","examples/java-service/src/User.java","examples/java-service/src/UserRepository.java","examples/php-laravel/app/Http/Controllers/OrderController.php","examples/php-laravel/app/Models/Order.php","examples/rust-cli/src/parser.rs","tests/test_scan.py","codedna_tool/languages/linker.py","tests/test_linker.py"]
-    visited: ["codedna_tool/languages/base.py","codedna_tool/audit.py","codedna_tool/cli.py"]
-    message: "linker.py resolves imports and same-package references; measured against Go, Java, PHP and TypeScript compilers/parsers. VB.NET unresolved. Go files that replace each other under build tags produce false edges."
-  - agent: "claude-opus-5-6"
-    provider: "anthropic"
-    date: "2026-12-24"
     session_id: "s_20261224_install"
     task: "One-command agent install and hooks for seven agents"
     changed: ["CHANGELOG.md","README-it.md","README.md","codedna-plugin/hooks/hooks.json","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/context.py","codedna_tool/manifest_store.py","codedna_tool/scan.py","integrations/README.md","integrations/install.sh","codedna_tool/hooks.py","tests/test_hooks.py"]
@@ -70,3 +62,11 @@ agent_sessions:
     changed: ["integrations/README.md","CHANGELOG.md"]
     visited: ["integrations/README.md","codedna_tool/cli.py"]
     message: "Removed the four old hook folders under integrations/ at the owner's request; codedna install writes hooks from hooks.py."
+  - agent: "claude-opus-5-6"
+    provider: "anthropic"
+    date: "2026-12-24"
+    session_id: "s_20261224_lastcaller"
+    task: "refresh clears used_by when the last caller is gone; remove unused files"
+    changed: ["CHANGELOG.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/languages/_treesitter.py","codedna_tool/wiki.py","tests/test_linker.py","tests/test_refresh.py","tools/claude_hook_codedna.sh","tools/claude_hook_stop.sh","tools/install-hooks.sh"]
+    visited: ["codedna_tool/audit.py","codedna_tool/cli.py","tests/test_refresh.py"]
+    message: "verify and refresh share audit.unproven_callers. exports still keeps the old value when the parser finds none."

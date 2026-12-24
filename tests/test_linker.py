@@ -6,6 +6,7 @@ rules:   Each language case builds a tiny repo and asserts exact file edges, inc
 must NOT exist. Accuracy on real repositories was measured against compilers, not here.
 agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | cover ten languages, reset_index, used_by cap, BOM/CRLF/non-UTF-8 writes
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | add VB.NET, Rust re-exports and focused lookup equality
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_lastcaller | a caller that never existed is now a warning; Rust without Cargo.toml
 message:
 """
 
@@ -213,7 +214,7 @@ def test_template_header_is_verified_and_refreshed_in_place(tmp_path, name, exte
     assert verify_repository(tmp_path, [extension])["issues"] == []
     path.write_text(clean.replace("used_by: none", "used_by: gone.x → y").replace(
         "rules:   none", "rules:   keep me\n           second line"), encoding="utf-8")
-    assert [i["code"] for i in verify_repository(tmp_path, [extension])["issues"]] == ["used_by_drift"]
+    assert [i["code"] for i in verify_repository(tmp_path, [extension])["issues"]] == ["used_by_unproven"]
     text = path.read_text(encoding="utf-8")
     from codedna_tool.languages import get_adapter
     refreshed = get_adapter(extension).refresh_header(text, "none", "none")

@@ -14,6 +14,7 @@ All notable changes to CodeDNA will be documented in this file.
 ### Removed
 
 - **The old hook scripts in `integrations/`** (`cursor-hooks`, `copilot-hooks`, `cline-hooks`, `opencode-plugin`). `codedna install` writes its own hooks and no longer downloads them.
+- **`tools/claude_hook_codedna.sh`, `tools/claude_hook_stop.sh` and `tools/install-hooks.sh`**, replaced by `codedna install`.
 
 ### Changed
 
@@ -25,6 +26,7 @@ All notable changes to CodeDNA will be documented in this file.
 ### Fixed
 
 - **Cursor and Cline hooks written by `codedna install` now have the file names those agents look for.** Cursor had no `hooks.json`, and the Cline scripts ended in `.sh`. Run `codedna install` again to replace them.
+- **`refresh` now clears `used_by:` when the last caller is gone.** `verify` reported it, but `refresh` left it. A caller is dropped when its source no longer refers to the file, or when git shows it was deleted. External callers and prose are kept, and `verify` lists them as a `used_by_unproven` warning instead of an error.
 - **One deeply nested source file no longer aborts a whole command.** `scan`, `init`, `refresh` and `verify` stopped with `RecursionError` on Elasticsearch.
 - **Cline shows the rules when it reads files.** It sends a list of files, written as text, that the hook did not understand.
 - **`integrations/install.sh` no longer overwrites an existing `CLAUDE.md`.** It installs the CLI and hands over to `codedna install`.
