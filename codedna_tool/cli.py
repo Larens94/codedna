@@ -1660,7 +1660,7 @@ def _rebuild_lang_header(fields: dict[str, str], new_exports: str, new_used_by: 
     ub_lines = new_used_by.split("\n")
     lines.append(f"{p} used_by: {ub_lines[0]}")
     for ub in ub_lines[1:]:
-        lines.append(f"{p}          {ub}")
+        lines.append(f"{p}         {ub.strip()}")
 
     # Preserve related: if present
     if related:
@@ -1814,7 +1814,7 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
             if new_used_by == "none" and old_ub_val and old_ub_val != "none":
                 new_used_by = old_ub_val
 
-            if old_exp_val == new_exports and old_ub_val == new_used_by:
+            if old_exp_val == new_exports and old_ub_val.split() == new_used_by.split():
                 if verbose:
                     print(f"  unchanged          {rel}")
                 continue
@@ -1829,9 +1829,6 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
                                                   adapter.comment_prefix)
                 new_source = _replace_lang_header(source, fields, new_header)
 
-            # The parsed list loses its indentation, so equal headers can look different above.
-            if new_source == source:
-                continue
 
             if not dry_run:
                 _write_source(info.path, new_source)
@@ -1840,7 +1837,7 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
             changes = []
             if old_exp_val != new_exports:
                 changes.append("exports")
-            if old_ub_val != new_used_by:
+            if old_ub_val.split() != new_used_by.split():
                 changes.append("used_by")
             print(f"  {'DRY ' if dry_run else ''}updated  {rel}  ({', '.join(changes)})")
             continue
@@ -1870,7 +1867,7 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
         if new_used_by == "none" and old_ub_val and old_ub_val != "none":
             new_used_by = old_ub_val
 
-        if old_exp_val == new_exports and old_ub_val == new_used_by:
+        if old_exp_val == new_exports and old_ub_val.split() == new_used_by.split():
             if verbose:
                 print(f"  unchanged          {rel}")
             continue
@@ -1882,9 +1879,6 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
         source = info.path.read_text(encoding="utf-8-sig", errors="replace")
         new_source = inject_module_docstring(source, new_docstring)
 
-        # The parsed list loses its indentation, so equal headers can look different above.
-        if new_source == source:
-            continue
 
         if not dry_run:
             _write_source(info.path, new_source)
@@ -1894,7 +1888,7 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
             changes = []
             if old_exp_val != new_exports:
                 changes.append("exports")
-            if old_ub_val != new_used_by:
+            if old_ub_val.split() != new_used_by.split():
                 changes.append("used_by")
             print(f"  {'DRY ' if dry_run else ''}updated  {rel}  ({', '.join(changes)})")
 
