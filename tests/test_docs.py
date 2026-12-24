@@ -1,16 +1,20 @@
 """test_docs.py — Guards public documentation against stale product claims.
 
-exports: ROOT | test_public_docs_share_canonical_product_facts() | test_agent_templates_use_current_workflow() | test_key_markdown_local_links_resolve() | test_challenge_board_never_ships_fictional_submissions()
+exports: ROOT | test_public_docs_share_canonical_product_facts() | test_agent_templates_use_current_workflow() | test_key_markdown_local_links_resolve() | test_challenge_board_never_ships_fictional_submissions() | test_site_describes_the_real_cli() | test_site_links_and_translations_resolve()
 used_by: none
 related: tests/test_cli.py — validates the commands documented here
 rules:   exported module constants must be listed; keep assertions limited to stable product contracts, not editorial wording
 agent:   gpt-5 | openai | 2026-08-21 | s_20260821_docs_consistency | added documentation drift guards
 gpt-5 | openai | 2026-08-21 | s_20260821_axl | update public language contracts for experimental native AXL support
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | forbid fictional rows on the public challenge board
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_site | the site is checked against the CLI, the hook files and the Italian table
 message: "update these contracts only when language counts, protocol version, or canonical commands intentionally change"
 """
 
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -95,3 +99,47 @@ def test_challenge_board_never_ships_fictional_submissions():
     board = json.loads((root / "docs" / "challenge-board.json").read_text(encoding="utf-8"))
     assert "demo" not in board
     assert not [row["handle"] for row in board["submissions"] if row.get("demo")]
+
+
+def test_site_describes_the_real_cli() -> None:
+    """Keep the public site in step with the commands, the agents and the files install writes.
+
+    Rules: compare with the code, never with a copied list, so a new command or agent fails here first.
+    """
+    from codedna_tool.hooks import HOOK_AGENTS, _config
+
+    commands = set(re.findall(r"^    ([a-z][a-z-]+)(?: |$)", subprocess.run(
+        [sys.executable, "-m", "codedna_tool.cli", "--help"], capture_output=True, text=True, cwd=ROOT,
+        env={**os.environ, "COLUMNS": "100"}, check=True).stdout, re.MULTILINE))
+    assert "context" in commands
+    install = _read("docs/install.html")
+    text = re.sub(r"<[^>]+>", "", install + _read("docs/index.html"))
+    assert set(re.findall(r"codedna ([a-z][a-z-]+) (?:\.|FILE|MODE|--)", text)) <= commands
+    for command in commands - {"hook"}:
+        assert f"codedna {command}" in text, f"{command} is not on the site"
+    for agent in HOOK_AGENTS:
+        assert f"codedna install --tools {agent}" in install
+        if agent not in {"cline", "opencode"}:
+            assert _config(agent)[0] in install, f"{agent}: wrong settings file on the site"
+
+
+def test_site_links_and_translations_resolve() -> None:
+    """Every local link and anchor exists, and every translated text on the home page has its Italian.
+
+    Rules: a key missing in the IT table shows English silently, so it must fail here.
+    """
+    docs = ROOT / "docs"
+    for page in docs.glob("*.html"):
+        source = page.read_text(encoding="utf-8")
+        for target in re.findall(r'(?:href|src)="([^"$]+)"', source):
+            if re.match(r"[a-z]+:|//", target):
+                continue
+            path, _, anchor = target.partition("#")
+            linked = docs / path if path else page
+            assert linked.exists(), f"{page.name}: missing {target}"
+            if anchor and linked.suffix == ".html":
+                assert f'id="{anchor}"' in linked.read_text(encoding="utf-8"), f"{page.name}: missing {target}"
+    home = (docs / "index.html").read_text(encoding="utf-8")
+    keys = set(re.findall(r'data-i18n(?:-html)?="([^"]+)"', home))
+    italian = set(re.findall(r'^  "(\w+)": ', home.split("const IT = {", 1)[1].split("\n};", 1)[0], re.MULTILINE))
+    assert keys == italian

@@ -6,7 +6,7 @@ related: tests/test_audit.py — same temporary-repository style for read-only c
 rules:   Fixtures are written by hand (not via init) so the rules text under test is explicit.
 Every command under test must leave the fixture files byte-identical.
 agent:   claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | cover imported-file rules, rule→test verification, refresh round-trip and hook output
-message: 
+message:
 """
 
 from __future__ import annotations

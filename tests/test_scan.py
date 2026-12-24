@@ -6,7 +6,7 @@ related: tests/test_audit.py — same temporary-repository style for read-only c
 rules:   Fixtures must stay free of .codedna and headers unless the test is about written rules:
 scan has to work on a repository that has never seen CodeDNA.
 agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | cover ranking, zero-write contract, parent imports and single-file init
-message: 
+message:
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 

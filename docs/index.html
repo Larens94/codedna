@@ -4,7 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CodeDNA — An In-Source Communication Protocol for AI Coding Agents</title>
-<meta name="description" content="CodeDNA embeds context directly in source code. Active enforcement hooks for Claude Code, Cursor, Copilot, Cline. +13pp F1 on SWE-bench. Zero RAG, zero infrastructure.">
+<meta name="description" content="CodeDNA keeps rules, dependencies and history inside your source files and shows them to AI coding agents while they work. Two commands, 11 agents, 13 languages. No database, no language server.">
+<meta property="og:title" content="CodeDNA — Your agent sees the rules before it writes">
+<meta property="og:description" content="Rules, dependencies and history live in the source files. Works with Claude Code, Codex, Cursor, Copilot, Cline, Gemini CLI, OpenCode and more.">
+<meta property="og:image" content="https://larens94.github.io/codedna/social_preview.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="apple-touch-icon" href="logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -385,8 +390,8 @@ img { max-width: 100%; height: auto; }
     <a href="#come-funziona" data-i18n="navHow" onclick="closeNav()">How It Works</a>
     <a href="#benchmark" onclick="closeNav()">Benchmark</a>
     <a href="challenge.html" onclick="closeNav()">Challenge</a>
-    <a href="challenge-ranking.html" onclick="closeNav()">Classifica</a>
-    <a href="install.html" onclick="closeNav()">Install</a>
+    <a href="challenge-ranking.html" onclick="closeNav()" data-i18n-html="navRanking">Ranking</a>
+    <a href="install.html" onclick="closeNav()" data-i18n-html="navInstall">Install</a>
     <a href="https://github.com/Larens94/codedna" target="_blank" class="nav-cta">GitHub →</a>
     <button class="lang-toggle" id="lang-toggle" onclick="toggleLang()">IT</button>
   </div>
@@ -403,16 +408,16 @@ img { max-width: 100%; height: auto; }
     <div class="hero-eyebrow fade-up"><span class="eyebrow-dot"></span>CodeDNA Annotation Standard · v0.9 · MIT</div>
     <h1 class="fade-up" data-i18n-html="h1">Give every agent<br><em>the missing context.</em></h1>
     <p class="hero-sub fade-up" data-i18n-html="heroSub">
-      CodeDNA puts contracts, dependencies, rules, and session history directly in source files—so Claude, Codex, OpenCode, and every next agent can work safely.
+      CodeDNA keeps rules, dependencies and history inside your source files, and shows them to your AI agent while it works. No database, no language server.
     </p>
     <div class="hero-actions fade-up">
       <a href="install.html" class="btn-primary" data-i18n="heroCta1">Install CodeDNA →</a>
-      <a href="#come-funziona" class="btn-secondary" data-i18n="heroCta2">See how it works</a>
+      <a href="#demo" class="btn-secondary" data-i18n="heroCta2">See how it works</a>
     </div>
     <div class="hero-terminal fade-up" aria-label="CodeDNA installation example">
       <div class="hero-terminal-bar"><span class="terminal-dots"><i></i><i></i><i></i></span><span>terminal · project root</span></div>
-      <div class="hero-command"><span class="prompt">$</span><span>codedna install <span class="dim">--tools</span> codex claude opencode</span></div>
-      <div class="agent-pills"><span class="active">Codex</span><span class="active">Claude Code</span><span class="active">OpenCode</span><span>Cursor</span><span>Copilot</span><span>Aider</span></div>
+      <div class="hero-command"><span class="prompt">$</span><span>codedna install <span class="dim"># finds the agent you use</span></span></div>
+      <div class="agent-pills"><span class="active">Claude Code</span><span class="active">Codex</span><span class="active">Cursor</span><span class="active">Copilot</span><span class="active">Cline</span><span class="active">Gemini CLI</span><span class="active">OpenCode</span><span>Aider</span><span>Windsurf</span><span>Roo Code</span><span>Antigravity</span></div>
     </div>
   </div>
 </div>
@@ -471,47 +476,89 @@ img { max-width: 100%; height: auto; }
   </div>
 </div>
 
+<!-- DEMO -->
+<div class="section" id="demo">
+  <div class="section-inner">
+    <div data-i18n-html="demoEyebrow" class="eyebrow">See It Work</div>
+    <h2 data-i18n-html="demoH2">The rule was in another file. The agent sees it anyway.</h2>
+    <p data-i18n-html="demoLead" class="section-lead">Someone asks for yearly revenue. The code runs, but it counts suspended tenants too: that rule is written in the file being imported. CodeDNA brings it to the agent.</p>
+    <div class="levels-list">
+      <div class="level-item">
+        <div class="level-meta">
+          <div class="level-num"><span data-i18n-html="demo1Num">1 · The rule</span></div>
+          <div class="level-name"><span data-i18n-html="demo1Name">Written once, in the source</span></div>
+          <div class="level-desc"><span data-i18n-html="demo1Desc">A person or an agent writes it in the header of the file it belongs to. The <code>↳</code> line names the test that proves it.</span></div>
+        </div>
+        <div class="level-code"><div class="code-block"><div class="code-bar"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div><span class="code-filename">billing/invoices.py</span></div>
+            <pre class="code-pre"><span class="th">"""invoices.py — Reads invoices from the database.
+
+exports: get_invoices(year) -&gt; list[dict]
+used_by: reports/revenue.py → get_invoices
+rules:   get_invoices() returns ALL tenants, suspended
+         ones included: callers MUST filter them out.
+         ↳ tests/test_revenue.py::test_suspended_tenants_are_excluded
+"""</span></pre></div></div>
+      </div>
+      <div class="level-item">
+        <div class="level-meta">
+          <div class="level-num"><span data-i18n-html="demo2Num">2 · The agent</span></div>
+          <div class="level-name"><span data-i18n-html="demo2Name">Opens a file that imports it</span></div>
+          <div class="level-desc"><span data-i18n-html="demo2Desc">The hook runs <code>codedna context</code> by itself. The agent gets the rule and the test to run, without opening the other file.</span></div>
+        </div>
+        <div class="level-code"><div class="code-block"><div class="code-bar"><div class="dot" style="background:#ff5f57"></div><div class="dot" style="background:#febc2e"></div><div class="dot" style="background:#28c840"></div><span class="code-filename">codedna context reports/revenue.py</span></div>
+            <pre class="code-pre">CodeDNA Context — reports/revenue.py
+IMPORTS billing/invoices.py — you import: get_invoices
+  <span class="tk">get_invoices() returns ALL tenants, suspended ones
+  included: callers MUST filter them out.</span>
+  ↳ tests/test_revenue.py::test_suspended_tenants_are_excluded
+TESTS that prove these rules — run after editing
+  tests/test_revenue.py::test_suspended_tenants_are_excluded</pre></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- STACK CONTEXT -->
 <div class="section section-alt" id="stack-context">
   <div class="section-inner">
-    <div class="eyebrow">Memory Stack</div>
-    <h2>Where CodeDNA sits in the AI memory stack.</h2>
-    <p class="section-lead">Every AI coding agent relies on multiple memory layers. Most of them are external to the code. CodeDNA is the only layer that lives <em>inside</em> the source files themselves — it travels with every clone, fork, and CI pipeline.</p>
+    <div class="eyebrow" data-i18n-html="stEyebrow">Memory Stack</div>
+    <h2 data-i18n-html="stH2">Where CodeDNA sits in the AI memory stack.</h2>
+    <p class="section-lead" data-i18n-html="stLead">Every AI coding agent relies on multiple memory layers. Most of them are external to the code. CodeDNA is the only layer that lives <em>inside</em> the source files themselves — it travels with every clone, fork, and CI pipeline.</p>
 
     <div class="stack-table-wrap">
       <table class="stack">
         <thead>
           <tr>
-            <th>Layer</th>
-            <th>Examples</th>
-            <th>Where it lives</th>
-            <th>Shared across tools?</th>
+            <th data-i18n-html="stT1">Layer</th>
+            <th data-i18n-html="stT2">Examples</th>
+            <th data-i18n-html="stT3">Where it lives</th>
+            <th data-i18n-html="stT4">Shared across tools?</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td>LLM / Agent</td>
+            <td data-i18n-html="stR1">LLM / Agent</td>
             <td style="color:var(--gray-600)">Claude, GPT-4, Cursor, Copilot</td>
             <td style="color:var(--gray-600)">Cloud</td>
             <td style="color:var(--gray-600)">—</td>
           </tr>
           <tr>
-            <td>External memory</td>
-            <td style="color:var(--gray-600)">Chat history, Memory API</td>
-            <td style="color:var(--gray-600)">Cloud / external DB</td>
-            <td style="color:var(--gray-600)">✗ tool-specific</td>
+            <td data-i18n-html="stR2">External memory</td>
+            <td style="color:var(--gray-600)" data-i18n-html="stC1">Chat history, Memory API</td>
+            <td style="color:var(--gray-600)" data-i18n-html="stC2">Cloud / external DB</td>
+            <td style="color:var(--gray-600)" data-i18n-html="stC3">✗ tool-specific</td>
           </tr>
           <tr>
             <td>Markdown / Config</td>
             <td style="color:var(--gray-600)">CLAUDE.md, .cursorrules, AGENTS.md</td>
-            <td style="color:var(--gray-600)">Repo (outside source files)</td>
-            <td style="color:var(--gray-600)">partial</td>
+            <td style="color:var(--gray-600)" data-i18n-html="stC4">Repo (outside source files)</td>
+            <td style="color:var(--gray-600)" data-i18n-html="stC5">partial</td>
           </tr>
           <tr class="hl-row">
             <td><strong>CodeDNA</strong></td>
             <td style="color:var(--gray-600)">exports, rules, agent, message, .codedna</td>
-            <td style="color:var(--gray-600)">Inside every source file + repo root</td>
-            <td><strong>always</strong></td>
+            <td style="color:var(--gray-600)" data-i18n-html="stC6">Inside every source file + repo root</td>
+            <td><strong data-i18n-html="stAlways">always</strong></td>
           </tr>
         </tbody>
       </table>
@@ -523,80 +570,126 @@ img { max-width: 100%; height: auto; }
 <div class="section" id="setup">
   <div class="section-inner">
     <div class="eyebrow" data-i18n="setupEyebrow">Setup</div>
-    <h2 data-i18n="setupH2">Works with your favorite AI tool.</h2>
-    <p class="section-lead" data-i18n="setupLead">One command installs CodeDNA rules for any AI coding assistant. Or pick the file for your tool and paste it into your project.</p>
+    <h2 data-i18n="setupH2">Works with the agent you already use.</h2>
+    <p class="section-lead" data-i18n="setupLead">Two commands. The second finds the agent you use, adds its instructions and hooks, and keeps the settings you already have.</p>
 
     <div class="setup-code-block">
-      <div class="setup-code-label">Step 1 — Install the universal CLI</div>
+      <div data-i18n-html="su1" class="setup-code-label">Step 1 — Install the CLI (Python 3.11+)</div>
       <pre style="font-size:0.85rem; color:#f8f8f2; line-height:1.9; margin:0; border:none; background:transparent; padding:0;"><span style="color:#50fa7b;">pipx</span> install git+https://github.com/Larens94/codedna.git</pre>
       <div class="setup-code-divider">
-        <div class="setup-code-label">Step 2 — Connect your agents and annotate the project</div>
-        <pre style="font-size:0.85rem; color:#f8f8f2; line-height:1.9; margin:0; border:none; background:transparent; padding:0;"><span style="color:#50fa7b;">codedna</span> install --path . --tools codex claude opencode --no-wiki-sync
-<span style="color:#50fa7b;">codedna</span> init . --no-llm    <span style="color:#6272a4;"># free, local structural pass</span>
-<span style="color:#50fa7b;">codedna</span> doctor --path .    <span style="color:#6272a4;"># confirm the setup</span></pre>
+        <div data-i18n-html="su2" class="setup-code-label">Step 2 — Connect your agent, from the project folder</div>
+        <pre style="font-size:0.85rem; color:#f8f8f2; line-height:1.9; margin:0; border:none; background:transparent; padding:0;"><span style="color:#50fa7b;">codedna</span> install</pre>
+      </div>
+      <div class="setup-code-divider">
+        <div data-i18n-html="su3" class="setup-code-label">Optional</div>
+        <pre style="font-size:0.85rem; color:#f8f8f2; line-height:1.9; margin:0; border:none; background:transparent; padding:0;"><span style="color:#50fa7b;">codedna</span> scan .              <span data-i18n-html="su3a" style="color:#6272a4;"># changes nothing: the shared files with no written rule</span>
+<span style="color:#50fa7b;">codedna</span> init . --no-llm    <span data-i18n-html="su3b" style="color:#6272a4;"># adds a header to every source file, free, no API key</span></pre>
       </div>
     </div>
 
     <div class="scenario-cards" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
       <div class="sc-card" style="text-align:center;">
         <div class="sc-title">Claude Code</div>
-        <div style="display:inline-flex; align-items:center; gap:0.3rem; font-size:11px; font-weight:700; letter-spacing:0.06em; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Active enforcement</div>
-        <div class="sc-body" style="font-size:0.78rem;">4 hooks: SessionStart, PreToolUse, PostToolUse, Stop. Validates supported source writes automatically.</div>
-        <a href="install.html#claude-code" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
+        <div data-i18n-html="agH" style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Automatic hook</div>
+        <div data-i18n-html="ag_claude_code" class="sc-body" style="font-size:0.78rem;">Rules shown before each edit.</div>
+        <a data-i18n-html="agLink" href="install.html#claude-code" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
       </div>
       <div class="sc-card" style="text-align:center;">
         <div class="sc-title">Codex</div>
-        <div style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--amber-lt); color:var(--amber); margin-bottom:0.5rem; border:1px solid rgba(217,119,6,0.2);">Instructions + Git gate</div>
-        <div class="sc-body" style="font-size:0.78rem;"><code>AGENTS.md</code> provides the always-on protocol; the shared pre-commit hook validates staged source files.</div>
-        <a href="install.html#codex" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
-      </div>
-      <div class="sc-card" style="text-align:center;">
-        <div class="sc-title">Cursor</div>
-        <div style="display:inline-flex; align-items:center; gap:0.3rem; font-size:11px; font-weight:700; letter-spacing:0.06em; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Active enforcement</div>
-        <div class="sc-body" style="font-size:0.78rem;">2 hooks in <code>.cursor/hooks/</code>: validates on every file edit, reminds at session end. Requires v1.7+.</div>
-        <a href="install.html#cursor" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
-      </div>
-      <div class="sc-card" style="text-align:center;">
-        <div class="sc-title">GitHub Copilot</div>
-        <div style="display:inline-flex; align-items:center; gap:0.3rem; font-size:11px; font-weight:700; letter-spacing:0.06em; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Active enforcement</div>
-        <div class="sc-body" style="font-size:0.78rem;">3 hooks in <code>.github/hooks/</code>: session start context, post-write validation, session end reminder.</div>
-        <a href="install.html#copilot" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
+        <div data-i18n-html="agH" style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Automatic hook</div>
+        <div data-i18n-html="ag_codex" class="sc-body" style="font-size:0.78rem;">Rules shown before each edit. Approve the hooks once in <code>/hooks</code>.</div>
+        <a data-i18n-html="agLink" href="install.html#codex" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
       </div>
       <div class="sc-card" style="text-align:center;">
         <div class="sc-title">Cline</div>
-        <div style="display:inline-flex; align-items:center; gap:0.3rem; font-size:11px; font-weight:700; letter-spacing:0.06em; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Active enforcement</div>
-        <div class="sc-body" style="font-size:0.78rem;">2 hooks in <code>.clinerules/hooks/</code>: TaskStart context injection, PostToolUse validation. Requires v3.36+.</div>
-        <a href="install.html#cline" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
+        <div data-i18n-html="agH" style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Automatic hook</div>
+        <div data-i18n-html="ag_cline" class="sc-body" style="font-size:0.78rem;">Rules shown when it reads or edits a file. Trust the folder when it asks.</div>
+        <a data-i18n-html="agLink" href="install.html#cline" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
+      </div>
+      <div class="sc-card" style="text-align:center;">
+        <div class="sc-title">Cursor</div>
+        <div data-i18n-html="agH" style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Automatic hook</div>
+        <div data-i18n-html="ag_cursor" class="sc-body" style="font-size:0.78rem;">Rules shown when it reads a file. Not yet tried in a real session.</div>
+        <a data-i18n-html="agLink" href="install.html#cursor" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
+      </div>
+      <div class="sc-card" style="text-align:center;">
+        <div class="sc-title">GitHub Copilot</div>
+        <div data-i18n-html="agH" style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Automatic hook</div>
+        <div data-i18n-html="ag_copilot" class="sc-body" style="font-size:0.78rem;">Rules shown when it reads a file. Trust the folder when it asks.</div>
+        <a data-i18n-html="agLink" href="install.html#copilot" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
+      </div>
+      <div class="sc-card" style="text-align:center;">
+        <div class="sc-title">Gemini CLI</div>
+        <div data-i18n-html="agH" style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Automatic hook</div>
+        <div data-i18n-html="ag_gemini" class="sc-body" style="font-size:0.78rem;">Rules shown when it reads a file. Trust the folder when it asks.</div>
+        <a data-i18n-html="agLink" href="install.html#gemini" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
       </div>
       <div class="sc-card" style="text-align:center;">
         <div class="sc-title">OpenCode</div>
-        <div style="display:inline-flex; align-items:center; gap:0.3rem; font-size:11px; font-weight:700; letter-spacing:0.06em; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Active enforcement</div>
-        <div class="sc-body" style="font-size:0.78rem;"><code>AGENTS.md</code> + JS plugin in <code>.opencode/plugins/</code>. Comment headers are checked on write; native AXL frames are checked by the CLI.</div>
-        <a href="install.html#opencode" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
-      </div>
-      <div class="sc-card" style="text-align:center;">
-        <div class="sc-title">Windsurf</div>
-        <div style="display:inline-flex; align-items:center; gap:0.3rem; font-size:11px; font-weight:700; letter-spacing:0.06em; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--amber-lt); color:var(--amber); margin-bottom:0.5rem; border:1px solid rgba(217,119,6,0.2);">Instructions only</div>
-        <div class="sc-body" style="font-size:0.78rem;">Copy <code>.windsurfrules</code> to your project root. Cascade reads it automatically.</div>
-        <a href="install.html#windsurf" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
+        <div data-i18n-html="agH" style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--green-lt); color:var(--green); margin-bottom:0.5rem; border:1px solid rgba(22,163,74,0.2);">Automatic hook</div>
+        <div data-i18n-html="ag_opencode" class="sc-body" style="font-size:0.78rem;">Rules shown when it reads a file.</div>
+        <a data-i18n-html="agLink" href="install.html#opencode" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
       </div>
       <div class="sc-card" style="text-align:center;">
         <div class="sc-title">Aider</div>
-        <div style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--amber-lt); color:var(--amber); margin-bottom:0.5rem; border:1px solid rgba(217,119,6,0.2);">Instructions + Git gate</div>
-        <div class="sc-body" style="font-size:0.78rem;">Loads <code>AGENTS.md</code> with <code>aider --read AGENTS.md</code> and shares the same repository validation gate.</div>
-        <a href="install.html#aider" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
+        <div data-i18n-html="agI" style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--amber-lt); color:var(--amber); margin-bottom:0.5rem; border:1px solid rgba(217,119,6,0.2);">Instructions</div>
+        <div data-i18n-html="ag_aider" class="sc-body" style="font-size:0.78rem;">Reads the instructions and runs the commands itself.</div>
+        <a data-i18n-html="agLink" href="install.html#aider" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
+      </div>
+      <div class="sc-card" style="text-align:center;">
+        <div class="sc-title">Windsurf</div>
+        <div data-i18n-html="agI" style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--amber-lt); color:var(--amber); margin-bottom:0.5rem; border:1px solid rgba(217,119,6,0.2);">Instructions</div>
+        <div data-i18n-html="ag_windsurf" class="sc-body" style="font-size:0.78rem;">Reads the instructions and runs the commands itself.</div>
+        <a data-i18n-html="agLink" href="install.html#windsurf" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
+      </div>
+      <div class="sc-card" style="text-align:center;">
+        <div class="sc-title">Roo Code</div>
+        <div data-i18n-html="agI" style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--amber-lt); color:var(--amber); margin-bottom:0.5rem; border:1px solid rgba(217,119,6,0.2);">Instructions</div>
+        <div data-i18n-html="ag_roo" class="sc-body" style="font-size:0.78rem;">Reads the instructions and runs the commands itself.</div>
+        <a data-i18n-html="agLink" href="install.html#roo" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
       </div>
       <div class="sc-card" style="text-align:center;">
         <div class="sc-title">Antigravity</div>
-        <div style="display:inline-flex; align-items:center; gap:0.3rem; font-size:11px; font-weight:700; letter-spacing:0.06em; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--amber-lt); color:var(--amber); margin-bottom:0.5rem; border:1px solid rgba(217,119,6,0.2);">Instructions only · v1.20.3+</div>
-        <div class="sc-body" style="font-size:0.78rem;">Installs <code>AGENTS.md</code> (always-on rules) + <code>.agent/workflows/codedna.md</code> (workflow on <code>/codedna</code>). Note <code>.agent/</code> is singular.</div>
-        <a href="install.html#antigravity" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
+        <div data-i18n-html="agI" style="display:inline-flex; align-items:center; font-size:11px; font-weight:700; padding:0.2rem 0.55rem; border-radius:var(--radius); background:var(--amber-lt); color:var(--amber); margin-bottom:0.5rem; border:1px solid rgba(217,119,6,0.2);">Instructions</div>
+        <div data-i18n-html="ag_antigravity" class="sc-body" style="font-size:0.78rem;">Reads the instructions and runs the commands itself.</div>
+        <a data-i18n-html="agLink" href="install.html#antigravity" style="font-size:0.75rem; color:var(--black); text-decoration:underline; text-underline-offset:3px; font-weight:600;">Install guide →</a>
       </div>
     </div>
 
     <p style="text-align:center; margin-top:2rem;">
       <a href="install.html" class="btn-secondary" data-i18n="setupQuickstart">Full Install Guide</a>
     </p>
+  </div>
+</div>
+
+<!-- COMMANDS -->
+<div class="section" id="commands">
+  <div class="section-inner">
+    <div data-i18n-html="cmEyebrow" class="eyebrow">While The Agent Works</div>
+    <h2 data-i18n-html="cmH2">Four questions, four commands.</h2>
+    <p data-i18n-html="cmLead" class="section-lead">They read your sources each time: no index to build, nothing to keep in sync. On projects of over 8 million lines, the rules for one file take 1 to 8 seconds.</p>
+    <div class="scenario-cards" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+      <div class="sc-card">
+        <div class="sc-tag">codedna scan .</div>
+        <div class="sc-title"><span data-i18n-html="cm1T">Where is the risk?</span></div>
+        <div class="sc-body"><span data-i18n-html="cm1">Lists the most imported files that have no written rule. Works on any repository and changes nothing.</span></div>
+      </div>
+      <div class="sc-card">
+        <div class="sc-tag">codedna context &lt;file&gt;</div>
+        <div class="sc-title"><span data-i18n-html="cm2T">What must I respect?</span></div>
+        <div class="sc-body"><span data-i18n-html="cm2">Shows the rules of the file and of everything it imports, with the tests that prove them.</span></div>
+      </div>
+      <div class="sc-card">
+        <div class="sc-tag">codedna impact &lt;file&gt;</div>
+        <div class="sc-title"><span data-i18n-html="cm3T">What can I break?</span></div>
+        <div class="sc-body"><span data-i18n-html="cm3">Shows who depends on a file or on a public name, directly and indirectly.</span></div>
+      </div>
+      <div class="sc-card">
+        <div class="sc-tag">codedna verify .</div>
+        <div class="sc-title"><span data-i18n-html="cm4T">Is it still true?</span></div>
+        <div class="sc-body"><span data-i18n-html="cm4">Compares <code>exports:</code> and <code>used_by:</code> with the code and checks that linked tests exist. <code>--changed</code> limits the report to your changes. It cannot tell whether a rule is right.</span></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -610,9 +703,9 @@ img { max-width: 100%; height: auto; }
     <div class="levels-list">
       <div class="level-item">
         <div class="level-meta">
-          <div class="level-num">Level 0</div>
-          <div class="level-name">Project Manifest <code>.codedna</code></div>
-          <div class="level-desc">A single YAML file at the repo root. The agent reads this first — the view from far away. Describes packages, their purposes, inter-package dependencies, and a rolling session log of every agent that has worked on the project.</div>
+          <div class="level-num" data-i18n-html="l0Num">Level 0</div>
+          <div class="level-name" data-i18n-html="l0Name">Project Manifest <code>.codedna</code></div>
+          <div class="level-desc" data-i18n-html="l0Desc">A single YAML file at the repo root. The agent reads this first — the view from far away. Describes packages, their purposes, inter-package dependencies, and a rolling session log of every agent that has worked on the project.</div>
         </div>
         <div class="level-code">
           <div class="code-block">
@@ -637,8 +730,8 @@ agent_sessions:
       <div class="level-item">
         <div class="level-meta">
           <div class="level-num" data-i18n="l1Num">Level 1</div>
-          <div class="level-name">Module Header (Python-native)</div>
-          <div class="level-desc" data-i18n="l1Desc">A concise module docstring at the top of every file. The AI reads it before the code and already knows purpose, public API, who depends on this file, and hard constraints. Python-native format — maximises LLM comprehension trained on Python corpora.</div>
+          <div data-i18n-html="l1Name" class="level-name">File header</div>
+          <div class="level-desc" data-i18n="l1Desc">A short header at the top of every file, in the comment syntax of its language. The agent reads it before the code and knows the purpose, the public API, who depends on the file, and the hard constraints.</div>
         </div>
         <div class="level-code">
           <div class="code-block">
@@ -658,7 +751,7 @@ rules:   NEVER exceed MAX_DISCOUNT_RATE from config.py;
       <div class="level-item">
         <div class="level-meta">
           <div class="level-num" data-i18n="l2Num">Level 2</div>
-          <div class="level-name">Sliding-Window Annotations</div>
+          <div class="level-name" data-i18n-html="l2Name">Sliding-Window Annotations</div>
           <div class="level-desc" data-i18n-html="l2Desc"><code>Rules:</code> docstrings on critical functions, written organically by agents as they discover constraints. Each agent that fixes a bug leaves knowledge for the next. Even in a 10-line extract the AI receives all the context it needs.</div>
         </div>
         <div class="level-code">
@@ -681,7 +774,7 @@ rules:   NEVER exceed MAX_DISCOUNT_RATE from config.py;
       <div class="level-item">
         <div class="level-meta">
           <div class="level-num" data-i18n="l3Num">Level 3</div>
-          <div class="level-name">Semantic Naming</div>
+          <div class="level-name" data-i18n-html="l3Name">Semantic Naming</div>
           <div class="level-desc" data-i18n="l3Desc">Variable names encode type, shape and origin. A 10-line snippet carries significantly more context — reducing backward tracing for the most common cases.</div>
         </div>
         <div class="level-code">
@@ -724,16 +817,16 @@ data  = get_users()
 <!-- MESSAGE: FIELD -->
 <div class="section" id="message-field">
   <div class="section-inner">
-    <div class="eyebrow">v0.9 Feature</div>
-    <h2><code>message:</code> — Agent-to-Agent Chat in Code</h2>
-    <p class="section-lead">The <code>agent:</code> field records what an agent did. The <code>message:</code> sub-field adds a <strong>conversational layer</strong> — soft observations and open questions left directly for the next agent, co-located with the code.</p>
+    <div class="eyebrow" data-i18n-html="fEyebrow">Optional field</div>
+    <h2 data-i18n-html="msH2"><code>message:</code> — Agent-to-Agent Chat in Code</h2>
+    <p class="section-lead" data-i18n-html="msLead">The <code>agent:</code> field records what an agent did. The <code>message:</code> sub-field adds a <strong>conversational layer</strong> — soft observations and open questions left directly for the next agent, co-located with the code.</p>
 
     <div class="levels-list">
       <div class="level-item">
         <div class="level-meta">
-          <div class="level-num">Three channels</div>
+          <div class="level-num" data-i18n-html="msNum">Three channels</div>
           <div class="level-name">rules: / agent: / message:</div>
-          <div class="level-desc">
+          <div class="level-desc" data-i18n-html="msDesc">
             <strong><code>rules:</code></strong> is the law — hard architectural constraints, updated in-place.<br>
             <strong><code>agent:</code></strong> is the diary — what happened and when.<br>
             <strong><code>message:</code></strong> is the conversation that precedes the law — observations not yet certain enough to become rules.
@@ -755,10 +848,10 @@ agent:   gemini-2.5-pro | 2026-03-18 | Added annual_summary.
     </div>
 
     <div style="margin-top:1.5rem;">
-      <p style="font-size:0.85rem; color:var(--gray-600); line-height:1.7;">
+      <p style="font-size:0.85rem; color:var(--gray-600); line-height:1.7;" data-i18n-html="msLife">
         <strong>Lifecycle:</strong> a <code>message:</code> is either promoted to <code>rules:</code> (reply <code>@prev: promoted to rules:</code>) or dismissed (<code>@prev: not applicable because...</code>). Always append-only — never deleted.<br><br>
         <strong>Works at both levels:</strong> Level 1 (module docstring) for agents reading the full file, and Level 2 (function docstring) for agents using a sliding window that never sees the header.<br><br>
-        <strong>Benchmark result:</strong> in the AgentHub multi-agent experiment (DeepSeek R1, 5 agents, 83 minutes), <code>message:</code> was adopted in <strong>54 out of 55 files (98.2%)</strong> — spontaneously, with no mid-session reminders. Agents used it for handoff notes, per-function observations, and cross-file constraint propagation.
+        <strong>Experiment:</strong> in AgentHub (DeepSeek R1, 5 agents, 83 minutes) <strong>98.2%</strong> of the files carried the annotations, with no reminders during the session. Agents used <code>message:</code> for handoffs, notes on functions and constraints across files.
       </p>
     </div>
   </div>
@@ -767,16 +860,16 @@ agent:   gemini-2.5-pro | 2026-03-18 | Added annual_summary.
 <!-- WIKI LAYER -->
 <div class="section section-alt" id="wiki-layer">
   <div class="section-inner">
-    <div class="eyebrow">v0.9 Feature</div>
-    <h2><code>wiki:</code> — LLM-Wiki Layer for your Codebase</h2>
-    <p class="section-lead">The <code>wiki:</code> opt-in field in a docstring points to a curated markdown page with deeper context. When present, a prior agent decided this file deserves notes beyond what the terse header can hold. The next agent reads it before editing. Two commands turn your annotations into a navigable knowledge graph.</p>
+    <div class="eyebrow" data-i18n-html="fEyebrow">Optional field</div>
+    <h2 data-i18n-html="wkH2"><code>wiki:</code> — LLM-Wiki Layer for your Codebase</h2>
+    <p class="section-lead" data-i18n-html="wkLead">The <code>wiki:</code> opt-in field in a docstring points to a curated markdown page with deeper context. When present, a prior agent decided this file deserves notes beyond what the terse header can hold. The next agent reads it before editing. Two commands turn your annotations into a navigable knowledge graph.</p>
 
     <div class="levels-list">
       <div class="level-item">
         <div class="level-meta">
-          <div class="level-num">Two commands</div>
+          <div class="level-num" data-i18n-html="wkNum">Two commands</div>
           <div class="level-name">codedna wiki bootstrap · codedna wiki sync</div>
-          <div class="level-desc">
+          <div class="level-desc" data-i18n-html="wkDesc">
             <strong><code>codedna wiki bootstrap .</code></strong> — generates one markdown page per source file under <code>docs/wiki/</code>, with <code>[[wikilinks]]</code> derived from the <code>used_by:</code> and <code>related:</code> graphs. Open in <a href="https://obsidian.md" target="_blank">Obsidian</a> to browse the dependency graph visually.<br><br>
             <strong><code>codedna wiki sync .</code></strong> — regenerates <code>docs/codedna-wiki.md</code>, a narrative 7-section project wiki (identity, topology, workflows, hotspots…). Hook it to post-commit so it stays current without relying on an agent to remember.<br><br>
             <strong>The <code>wiki:</code> field is the signal, not the dump.</strong> Only files where a prior agent decided the docstring is insufficient get a pointer. Sparsity is the signal — if you open a file and see <code>wiki:</code>, read it first.
@@ -801,9 +894,9 @@ agent:   claude-sonnet-4-6 | 2026-03-10 | ...
     </div>
 
     <div style="margin-top:2rem; text-align:center;">
-      <p style="font-size:0.8rem;color:var(--gray-500);margin-bottom:0.75rem;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">Wiki layer in action</p>
+      <p style="font-size:0.8rem;color:var(--gray-500);margin-bottom:0.75rem;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;" data-i18n-html="wkC1">Wiki layer in action</p>
       <img src="codedna-wiki-flow-en.gif" alt="wiki: field — two paths: wiki present → agent reads curated context; absent → docstring is sufficient" style="max-width:580px;width:100%;border-radius:var(--radius);border:1px solid var(--gray-200);margin-bottom:1.5rem;display:block;margin-left:auto;margin-right:auto;">
-      <p style="font-size:0.8rem;color:var(--gray-500);margin-bottom:0.75rem;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">Obsidian graph — real project annotated with CodeDNA</p>
+      <p style="font-size:0.8rem;color:var(--gray-500);margin-bottom:0.75rem;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;" data-i18n-html="wkC2">Obsidian graph — real project annotated with CodeDNA</p>
       <img src="obsidian.png" alt="Obsidian graph view of a real project annotated with CodeDNA — nodes are files, edges are used_by/related links" style="max-width:720px;width:100%;border-radius:var(--radius);border:1px solid var(--gray-200);display:block;margin-left:auto;margin-right:auto;">
     </div>
   </div>
@@ -850,8 +943,8 @@ agent:   claude-sonnet-4-6 | 2026-03-10 | ...
 <div class="section section-alt">
   <div class="section-inner">
     <div class="eyebrow" data-i18n="mmEyebrow">Multi-Model SWE-bench</div>
-    <h2 data-i18n="mmH2">Tested across multiple LLMs.</h2>
-    <p class="section-lead" data-i18n-html="mmLead">Django issues from <strong>SWE-bench</strong>, tested across multiple LLMs. Same prompt, same tools, same tasks. <strong>DeepSeek Chat: +17pp F1, p=0.001, 10/0/0 · Gemini 2.5 Flash: +13pp F1, p=0.040 · Gemini 2.5 Pro: +9pp F1. All 3 models improve.</strong></p>
+    <h2 data-i18n="mmH2">Tested on three models.</h2>
+    <p class="section-lead" data-i18n-html="mmLead">Django issues from <strong>SWE-bench</strong>: does the agent find the files to change? Same prompt, same tools, same tasks. The score rises on all three models; with Gemini 2.5 Pro the difference is not statistically significant.</p>
 
     <div class="chart-pair">
       <div class="chart-card" style="grid-column: span 2;">
@@ -864,7 +957,7 @@ agent:   claude-sonnet-4-6 | 2026-03-10 | ...
     <div style="margin:2rem 0; text-align:center;">
       <p style="font-size:11px; color:var(--gray-400); margin-bottom:0.75rem; text-transform:uppercase; letter-spacing:0.08em; font-weight:600;">Navigation Demo — django__django-11808 · DeepSeek Chat · 5 runs</p>
       <img src="codedna_viz.gif" alt="CodeDNA navigation demo: without CodeDNA the agent wanders, with CodeDNA it follows the used_by chain" style="width:100%; max-width:900px; border-radius:var(--radius); border:1px solid var(--gray-200);">
-      <p style="font-size:0.8rem; color:var(--gray-400); margin-top:0.75rem;">
+      <p style="font-size:0.8rem; color:var(--gray-400); margin-top:0.75rem;" data-i18n-html="gifCap">
         Without CodeDNA: agent opens random files, stops early — 2/10 critical files found. &nbsp;|&nbsp;
         With CodeDNA: follows <code>used_by:</code> chain — 6/10 critical files found.
       </p>
@@ -878,35 +971,36 @@ agent:   claude-sonnet-4-6 | 2026-03-10 | ...
 
     <div class="scenario-cards">
       <div class="sc-card">
-        <div class="sc-tag">Best Model</div>
-        <div class="sc-title" data-i18n="mmBestTitle">🏆 Gemini 2.5 Flash — +13pp F1</div>
-        <div class="sc-body" data-i18n="mmBestBody">From 60% to 72%. Wins 4 out of 5 tasks. Δ up to +21pp on delegation chains (Task 13495). p=0.040, Wilcoxon W+=14, N=5 tasks × ≥5 runs at T=0.1.</div>
+        <div data-i18n-html="mb1t" class="sc-tag">10 tasks · p=0.001</div>
+        <div class="sc-title">DeepSeek Chat: +17pp</div>
+        <div data-i18n-html="mb1" class="sc-body">Better on 10 tasks out of 10. Six were run independently by an outside contributor.</div>
+        <div class="sc-scores">
+          <div class="sc-score bad">Control<strong>51%</strong></div>
+          <div class="sc-score good">CodeDNA<strong>68%</strong></div>
+        </div>
+      </div>
+      <div class="sc-card">
+        <div data-i18n-html="mb2t" class="sc-tag">5 tasks · p=0.040</div>
+        <div class="sc-title">Gemini 2.5 Flash: +13pp</div>
+        <div data-i18n-html="mb2" class="sc-body">Better on 4 tasks out of 5. Strongest where one interface delegates to many backends; no gain when the same fix repeats in unrelated files.</div>
         <div class="sc-scores">
           <div class="sc-score bad">Control<strong>60%</strong></div>
           <div class="sc-score good">CodeDNA<strong>72%</strong></div>
         </div>
       </div>
       <div class="sc-card">
-        <div class="sc-tag">DeepSeek Chat</div>
-        <div class="sc-title" data-i18n="mmSurpTitle">DeepSeek Chat — +17pp F1 (p=0.001 · 10/0/0)</div>
-        <div class="sc-body" data-i18n="mmSurpBody">From 50% to 60%. Wins 4/5 tasks. Notable: +35pp on cross-cutting task 11808 — opposite direction from Gemini Flash (−1pp). Task 13495 anomaly (−9pp) under investigation. Not statistically significant.</div>
+        <div data-i18n-html="mb3t" class="sc-tag">5 tasks · p=0.11</div>
+        <div class="sc-title">Gemini 2.5 Pro: +9pp</div>
+        <div data-i18n-html="mb3" class="sc-body">Better on 3 tasks out of 5. Not statistically significant.</div>
         <div class="sc-scores">
-          <div class="sc-score bad">Control<strong>50%</strong></div>
-          <div class="sc-score good">CodeDNA<strong>60%</strong></div>
-        </div>
-      </div>
-      <div class="sc-card">
-        <div class="sc-tag">Key Finding</div>
-        <div class="sc-title" data-i18n="mmFindTitle">🧠 Model-Agnostic Benefits</div>
-        <div class="sc-body" data-i18n="mmFindBody">4 out of 5 models improve with CodeDNA. The benefit is strongest on tasks requiring cross-module navigation — exactly where AI agents struggle most.</div>
-        <div class="sc-scores">
-          <div class="sc-score good" style="flex:2;">Chain tasks<strong>+9% to +21%</strong></div>
+          <div class="sc-score bad">Control<strong>60%</strong></div>
+          <div class="sc-score good">CodeDNA<strong>69%</strong></div>
         </div>
       </div>
     </div>
 
     <p style="margin-top:1.75rem; font-size:0.8rem; color:var(--gray-600); padding:1rem 1.25rem; background:var(--white); border:1px solid var(--gray-200); border-radius:var(--radius);" data-i18n-html="mmMethod">
-      🔬 <strong style="color:var(--black)">Methodology:</strong> SWE-bench Django tasks × 3 models (Gemini 2.5 Flash ✓, DeepSeek Chat 10 tasks ✓, Gemini 2.5 Pro ✓). 3–5 runs/task at T=0.1. Identical system prompt, same 3 tools (read_file, list_files, grep), max 30 turns. Metric: File Localization F1 (ground-truth files from patch). Statistical test: Wilcoxon signed-rank (one-tailed). 6 DeepSeek tasks independently replicated by <a href="https://github.com/fabioscialanga" target="_blank">@fabioscialanga</a>. Script: <code>benchmark_agent/swebench/run_agent_multi.py</code>.
+      <strong style="color:var(--black)">How it was measured:</strong> 3–5 runs per task at T=0.1, same system prompt, same 3 tools (read_file, list_files, grep), at most 30 turns. The metric is F1 on the files of the official patch; the test is a one-tailed Wilcoxon signed-rank. These are reported results: the raw runs are not in the repository, so they cannot yet be reproduced from it alone. <a href="https://github.com/Larens94/codedna/blob/main/docs/benchmark.md" style="color:var(--black);">Full tables and limits →</a>
     </p>
   </div>
 </div>
@@ -938,23 +1032,16 @@ agent:   claude-sonnet-4-6 | 2026-03-10 | ...
     <div class="eyebrow" data-i18n="rmEyebrow">Status</div>
     <h2>Roadmap</h2>
     <div class="rm-list">
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div class="rm-title">Level 1 — Manifest Header (v0.1–v0.4)</div><div class="rm-sub">FILE, PURPOSE, DEPENDS_ON, EXPORTS, AGENT_RULES, REQUIRED_BY, DB_TABLES, LAST_MODIFIED.</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div class="rm-title">Level 2 — Sliding-Window Annotations (v0.2–v0.3)</div><div class="rm-sub" data-i18n="rm2Sub">@REQUIRES-READ, @SEE, @MODIFIES-ALSO, @BREAKS-IF-RENAMED — solves the sliding-window problem.</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div class="rm-title">Level 3 — Semantic Naming + CONTEXT_BUDGET (v0.3)</div><div class="rm-sub" data-i18n-html="rm3Sub">Naming <code>&lt;type&gt;_&lt;shape&gt;_&lt;domain&gt;_&lt;origin&gt;</code>. Manifest-Only Planner Read.</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div class="rm-title">LLM-Optimised Format (v0.5)</div><div class="rm-sub" data-i18n="rm4Sub">Python-native module docstring (L1) + function-level Rules: docstrings (L2). Maximises LLM comprehension trained on Python corpora.</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div class="rm-title" data-i18n="rm5Title">Enterprise Benchmark — 105-file, 3 bugs, 48 distractors</div><div class="rm-sub" data-i18n="rm5Sub">−29% tool calls, 0 incorrect root-cause identifications (vs 1 Control). Replicable on disk.</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div class="rm-title" data-i18n="rm6Title">Multi-Model SWE-bench Benchmark — up to 10 tasks, 3 runs/task</div><div class="rm-sub" data-i18n="rm6Sub">DeepSeek Chat: ctrl=51%, DNA=68%, Δ=+17pp, p=0.001, 10/0/0 · Gemini 2.5 Flash: ctrl=60%, DNA=72%, Δ=+13pp, p=0.040 · Gemini 2.5 Pro: ctrl=60%, DNA=69%, Δ=+9pp</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div class="rm-title" data-i18n="rm7Title">White Paper / arXiv preprint</div><div class="rm-sub" data-i18n="rm7Sub">Formal study with reproducible methodology, DNA analogy, and comparison against SWE-bench, LoCoBench-Agent, ETH Zurich (2026).</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div class="rm-title">Redundancy Audit (v0.9) ✦ Current</div><div class="rm-sub">Header reduced to 3 fields: exports, used_by, rules. rules: promoted to required — the inter-agent communication channel. Python-only focus.</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div class="rm-title">M1 — CLI &amp; Auto-Annotation</div><div class="rm-sub">AST skeleton extraction · <code>codedna init</code>, <code>codedna update</code>, <code>codedna check</code> · pip installable · Claude Code Challenge: 7/7 patch files in ~8 min vs 6/7 in ~10–11 min (control). <a href="https://github.com/Larens94/codedna/tree/main/benchmark_agent/claude_code_challenge" target="_blank" style="color:var(--black);">Results →</a></div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div class="rm-title">M3 — Multi-Tool Enforcement Hooks</div><div class="rm-sub">Active hooks for Claude Code (4), Cursor (2), GitHub Copilot (3), Cline (2), OpenCode (plugin). Validates on every write — no manual reminder needed. Pre-commit hook for all tools.</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div class="rm-title" data-i18n="rm11Title">M4 — Language Extension</div><div class="rm-sub">CLI supports 12 languages: Python (AST), TypeScript/JS (tree-sitter), Go (tree-sitter), PHP, Rust, Java, Kotlin, Ruby, C#, Swift, and experimental AXL native frames. validate_manifests.py supports template engines (Blade, Jinja2, ERB, Vue, Svelte…). Plugin marketplace available for Claude Code.</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot next"></div><span class="rm-badge rb-next" data-i18n="badgeNext">Next</span></div><div><div class="rm-title" data-i18n="rm9Title">M2 — Benchmark Expansion</div><div class="rm-sub" data-i18n="rm9Sub">20+ SWE-bench tasks across multiple projects · 5+ LLMs · confidence intervals · Zenodo dataset · public dashboard.</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot next"></div><span class="rm-badge rb-next" data-i18n="badgeNext">Next</span></div><div><div class="rm-title">M5 — VS Code Extension &amp; GitHub Action</div><div class="rm-sub">VS Code extension (used_by graph, stale annotation highlight) · GitHub Action for CI/CD validation.</div></div></div>
-      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot next"></div><span class="rm-badge rb-next" data-i18n="badgeNext">Next</span></div><div><div class="rm-title" data-i18n="rm12Title">M6 — Research Paper &amp; Dissemination</div><div class="rm-sub" data-i18n="rm12Sub">Finalize paper · submit to ICSE NIER / LLM4Code workshop · contribute annotations to Flask, FastAPI and one non-Python project.</div></div></div>
+      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div data-i18n-html="r1T" class="rm-title">1.3 — Rules reach the agent</div><div data-i18n-html="r1D" class="rm-sub"><code>install</code> with hooks for seven agents, <code>context</code>, <code>scan</code>, rules linked to tests, <code>verify --changed</code>, very large repositories.</div></div></div>
+      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div data-i18n-html="r2T" class="rm-title">13 programming languages, 7 template families</div><div data-i18n-html="r2D" class="rm-sub">Python, TypeScript, JavaScript, Go, PHP, Java, Kotlin, Ruby, Rust, C#, VB.NET, Swift and experimental AXL.</div></div></div>
+      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div data-i18n-html="r3T" class="rm-title">Protocol v0.9</div><div data-i18n-html="r3D" class="rm-sub"><code>exports:</code> <code>used_by:</code> <code>related:</code> <code>wiki:</code> <code>rules:</code> <code>agent:</code> <code>message:</code></div></div></div>
+      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot done"></div><span class="rm-badge rb-done" data-i18n="badgeDone">Done</span></div><div><div data-i18n-html="r4T" class="rm-title">First benchmark and paper</div><div data-i18n-html="r4D" class="rm-sub">Three models on Django issues from SWE-bench, with the paper in English and Italian.</div></div></div>
+      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot next"></div><span class="rm-badge rb-next" data-i18n="badgeNext">Next</span></div><div><div data-i18n-html="r5T" class="rm-title">A stronger benchmark</div><div data-i18n-html="r5D" class="rm-sub">Rules broken with and without CodeDNA, more projects and languages, a placebo condition, published raw runs.</div></div></div>
+      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot next"></div><span class="rm-badge rb-next" data-i18n="badgeNext">Next</span></div><div><div data-i18n-html="r6T" class="rm-title">GitHub Action</div><div data-i18n-html="r6D" class="rm-sub">A comment on each pull request with the rules and callers it touches.</div></div></div>
+      <div class="rm-row"><div class="rm-indicator"><div class="rm-dot next"></div><span class="rm-badge rb-next" data-i18n="badgeNext">Next</span></div><div><div data-i18n-html="r7T" class="rm-title">VS Code extension and PyPI package</div><div data-i18n-html="r7D" class="rm-sub">The <code>used_by:</code> graph in the editor, and a shorter install command.</div></div></div>
     </div>
     <p style="margin-top:1.25rem; font-size:0.8rem; color:var(--gray-600); padding:0.9rem 1.25rem; background:var(--white); border:1px solid var(--gray-200); border-radius:var(--radius);" data-i18n-html="rmNote">
-      M1–M5 are part of a funding application to <a href="https://nlnet.nl/commonsfund/" target="_blank" style="color:var(--black);">NLnet NGI0 Commons Fund</a>. If you find CodeDNA useful, ⭐ the repo and share it.
+      The roadmap is part of a funding application to the <a href="https://nlnet.nl/commonsfund/" target="_blank" style="color:var(--black);">NLnet NGI0 Commons Fund</a>. If you find CodeDNA useful, ⭐ the repo and share it.
     </p>
   </div>
 </div>
@@ -973,50 +1060,183 @@ agent:   claude-sonnet-4-6 | 2026-03-10 | ...
 <script>
 // ── I18N ──
 const IT = {
-  navProblem:'Il Problema', navHow:'Come Funziona',
-  h1:'Dai a ogni agente<br><em>il contesto che manca.</em>',
-  heroSub:'CodeDNA inserisce contratti, dipendenze, regole e cronologia direttamente nei sorgenti, cos\u00ec Claude, Codex, OpenCode e ogni agente successivo possono lavorare in sicurezza.',
-  heroCta1:'Installa CodeDNA \u2192', heroCta2:'Scopri come funziona',
-  stat1Label:'Miglioramento F1', stat1Note:'DeepSeek Chat · 10 task · p=0.001 ✅',
-  stat2Label:'LLM testati', stat2Note:'\u0394 positivo su tutti e 3 i modelli',
-  stat3Label:'Riduzione rischio retry', stat3Note:'run ad alto rischio: 52% → 25%',
-  stat4Label:'Infrastruttura richiesta', stat4Note:'niente RAG, niente vector DB',
-  probEyebrow:'Il Problema', probH2:'Gli AI sbagliano quando non hanno contesto.',
-  probLead:"Immagina di affidare la ristrutturazione di un appartamento a un artigiano, senza mostrargli la planimetria. Stesso problema con gli AI che modificano il tuo codice. CodeDNA \u00e8 la planimetria.",
-  prob1Title:'Finestra Scorrevole', prob1Text:'Gli AI leggono il codice a \"finestre\" di 50\u201360 righe. Se una regola critica \u00e8 definita 200 righe pi\u00f9 in alto, non la vedono \u2014 e la violano.', prob1Verdict:'\u274c Scenario S4: viola MAX_DISCOUNT_RATE',
-  prob2Title:'Effetto Cascata', prob2Text:"Cambi una funzione. Altre 3 parti del sistema dipendono da lei. Senza una mappa, l'AI aggiorna solo il file che vede e lascia il resto rotto.", prob2Verdict:'\u274c Scenario S5: KeyError a runtime in main.py',
-  prob3Title:'La Soluzione: CodeDNA', prob3Text:"Il contesto vive nel file stesso — non in un documento esterno. Ogni frammento che l'AI legge porta con sé i vincoli architetturali del modulo.", prob3Verdict:'✅ +17pp F1 su SWE-bench (DeepSeek Chat, p=0.001)',
-  howEyebrow:'Come Funziona', howH2:'Tre livelli. Ogni frammento \u00e8 autonomo.',
-  howLead:"Come il DNA biologico: tagliarne metà produce due frammenti che portano ancora l'informazione completa. Con CodeDNA, 10 righe estratte a caso da qualsiasi punto del file bastano all'AI per agire correttamente.",
-  l1Num:'Livello 1', l1Desc:"Una module docstring Python-nativa all'inizio di ogni file. L'AI la legge prima del codice e conosce gi\u00e0 scopo, API pubblica, chi dipende da questo file e regole. Formato nativo Python \u2014 massimizza la comprensione dei modelli addestrati su corpus Python.",
-  l2Num:'Livello 2', l2Desc:'Docstring <code>Rules:</code> sulle funzioni critiche, scritte organicamente dagli agenti quando scoprono vincoli. Ogni agente che risolve un bug lascia conoscenza per il prossimo. Anche in 10 righe estratte, l\'AI riceve tutto il contesto necessario.', l2Filename:'pricing.py \u00b7 righe 210\u2013226',
-  l3Num:'Livello 3', l3Desc:'I nomi delle variabili codificano tipo, forma e origine. Un frammento da 10 righe porta significativamente pi\u00f9 contesto \u2014 riducendo il tracciamento a ritroso nei casi pi\u00f9 comuni.', l3Filename:'Confronto',
-  l3Code:'<span class="tc"># \u274c Ambiguo \u2014 euro? centesimi?</span>\nprice = request.json.get(<span class="ts">"price"</span>)\ndata  = get_users()\n\n<span class="tc"># \u2705 CodeDNA \u2014 tipo, dominio, origine chiari</span>\n<span class="ti">int_cents_price_from_request</span> = request.json.get(<span class="ts">"price"</span>)\n<span class="ti">list_dict_users_from_db</span>      = get_users()',
-  bonusNum:'Bonus', bonusName:'Planner Manifest-Only', bonusDesc:'Per pianificare modifiche su 10+ file, l\'AI legge <code>.codedna</code> e poi solo la module docstring di ogni file (prime 8\u201312 righe) \u2014 costruisce la mappa completa in pochi token.',
-  plannerCode:'<span class="tc"># 1. Leggi .codedna \u2014 struttura progetto</span>\n<span class="tc"># 2. Leggi module docstring (8\u201312 righe ciascuno)</span>\n<span class="tc"># 3. Filtra: used_by menziona il target? Includi</span>\n<span class="tc">#    rules menziona il dominio? Includi</span>\n<span class="tc"># 4. Costruisci grafo exports \u2192 used_by</span>\n<span class="tc"># 5. Apri in full SOLO i file rilevanti</span>\n<span class="tc"># Costo: ~50 tok \u00d7 N file = mappa completa</span>',
-  bmkEyebrow:'Scenari Illustrativi', bmkH2:'I problemi che CodeDNA \u00e8 progettato per risolvere.',
-  bmkLead:'5 scenari che illustrano le categorie di errori che gli agenti AI commettono senza contesto architetturale. Per i risultati misurati, vedi il benchmark SWE-bench qui sotto.',
-  s4Title:'\ud83d\udd0d Sliding Window \u2014 Vincolo Nascosto', s4Body:'L\'AI legge solo le righe 200\u2013250. Il limite massimo di sconto \u00e8 nel manifest (riga 7). Senza CodeDNA lo ignora e applica sconti illegali al 50%+.',
-  s5Title:'\ud83d\udd17 Cascade Change \u2014 Effetto Domino', s5Body:'Si modifica utils.py. Senza <code>used_by:</code>, l\'AI aggiorna solo utils.py e lascia main.py con una KeyError a runtime.',
-  s6Title:'\ud83d\udd22 Tipo Ambiguo \u2014 Euro o Centesimi?', s6Body:'<code>price = 1999</code> \u2014 euro o centesimi? Senza semantic naming l\'AI sbaglia unit\u00e0. Con CodeDNA: <code>int_cents_price_from_request</code> \u2014 zero dubbi.',
-  s7Title:'\ud83d\udca5 Dipendenza Rotta \u2014 Rename Silenzioso', s7Body:'<code>format_revenue()</code> \u2192 <code>format_currency()</code>. Il campo <code>rules:</code> registra il rename. Il Control chiama il vecchio nome: crash.',
-  s8Title:'\ud83d\uddfa\ufe0f Planning \u2014 8 File, Solo Manifest', s8Body:'L\'AI deve trovare i 2 file giusti da modificare leggendo solo le module docstring (8\u201312 righe ciascuna). Con il grafo <code>exports:</code> \u2192 <code>used_by:</code> identifica esattamente i 2 file.',
-  cmpEyebrow:'Confronto', cmpH2:'CodeDNA vs. approcci esistenti',
-  thApproach:'Approccio', thLatency:'Latenza retrieval', thInfra:'Infrastruttura',
-  pillHigh:'Alto', pillLow:'Basso', pillMed:'Medio', pillYes:'S\u00ec \u2713', pillNone:'Nessuna', pillExtFile:'File esterno', pillComplex:'Sistema complesso',
-  rmEyebrow:'Stato', badgeDone:'Fatto', badgeNext:'Prossimo',
-  rm2Sub:'@REQUIRES-READ, @SEE, @MODIFIES-ALSO, @BREAKS-IF-RENAMED \u2014 risolve il problema sliding-window.',
-  rm3Sub:'Naming <code>&lt;tipo&gt;_&lt;shape&gt;_&lt;dominio&gt;_&lt;origine&gt;</code>. Planner Manifest-Only Read.',
-  rm4Sub:'Module docstring Python-nativo (L1) + docstring Rules: a livello funzione (L2). Massimizza la comprensione degli LLM addestrati su Python.',
-  rm5Title:'Benchmark Enterprise \u2014 105 file, 3 bug, 48 distractor', rm5Sub:'\u221229% tool call, 0 identificazioni errate (vs 1 Control). Replicabile su disco.',
-  rm6Sub:'Studio formale con analogia DNA biologico e confronto contro SWE-bench, LoCoBench-Agent, ETH Zurich (2026).',
-  rm7Sub:'Auto-generazione module docstring e function docstring, validazione real-time contro SPEC.md.',
-  rm8Title:'M1 \u2014 CLI &amp; Auto-Annotazione', rm8Sub:'Estrazione AST skeleton \u00b7 <code>codedna init</code>, <code>codedna update</code>, <code>codedna check</code> \u00b7 installabile via pip \u00b7 Claude Code Challenge: 7/7 file patch in ~8 min vs 6/7 in ~10\u201311 min (control).',
-  rm9Title:'M2 \u2014 Espansione Benchmark', rm9Sub:'20+ task SWE-bench su pi\u00f9 progetti \u00b7 5+ LLM \u00b7 intervalli di confidenza \u00b7 dataset Zenodo \u00b7 dashboard pubblica.',
-  rm10Title:'M3 \u2014 Integrazioni Editor &amp; Workflow', rm10Sub:'Estensione VS Code (grafo used_by, annotazioni stale) \u00b7 pre-commit hook \u00b7 GitHub Action CI/CD.',
-  rm11Title:'M4 \u2014 Estensione Linguaggi', rm11Sub:'JavaScript/TypeScript (JSDoc) \u00b7 Go (godoc) \u00b7 Rust (/// comments) \u00b7 punti di estensione v1.0 per la community.',
-  rm12Title:'M5 \u2014 Paper &amp; Disseminazione', rm12Sub:'Finalizza paper \u00b7 submission ICSE NIER / workshop LLM4Code \u00b7 annotazioni su Flask, FastAPI e un progetto non-Python.',
-  rmNote:'M1\u2013M5 fanno parte di una domanda di finanziamento al <a href="https://nlnet.nl/commonsfund/" target="_blank" style="color:var(--black);">NLnet NGI0 Commons Fund</a>. Se trovi CodeDNA utile, metti \u2b50 al repo e condividilo.'
+  "navProblem": "Il Problema",
+  "navHow": "Come Funziona",
+  "h1": "Dai a ogni agente<br><em>il contesto che manca.</em>",
+  "heroSub": "CodeDNA tiene regole, dipendenze e cronologia dentro i sorgenti e le mostra al tuo agente AI mentre lavora. Nessun database, nessun language server.",
+  "heroCta1": "Installa CodeDNA →",
+  "heroCta2": "Scopri come funziona",
+  "stat1Label": "Miglioramento F1",
+  "stat1Note": "DeepSeek Chat · 10 task · p=0,001",
+  "stat2Label": "LLM testati",
+  "stat2Note": "Δ positivo su tutti e 3 i modelli",
+  "stat3Label": "Riduzione rischio retry",
+  "stat3Note": "run ad alto rischio: 52% → 25%",
+  "stat4Label": "Infrastruttura richiesta",
+  "stat4Note": "niente RAG, niente vector DB",
+  "probEyebrow": "Il Problema",
+  "probH2": "Gli AI sbagliano quando non hanno contesto.",
+  "probLead": "Immagina di affidare la ristrutturazione di un appartamento a un artigiano, senza mostrargli la planimetria. Stesso problema con gli AI che modificano il tuo codice. CodeDNA è la planimetria.",
+  "prob1Title": "Finestra Scorrevole",
+  "prob1Text": "Gli AI leggono il codice a \"finestre\" di 50–60 righe. Se una regola critica è definita 200 righe più in alto, non la vedono — e la violano.",
+  "prob1Verdict": "❌ Scenario S4: viola MAX_DISCOUNT_RATE",
+  "prob2Title": "Effetto Cascata",
+  "prob2Text": "Cambi una funzione. Altre 3 parti del sistema dipendono da lei. Senza una mappa, l'AI aggiorna solo il file che vede e lascia il resto rotto.",
+  "prob2Verdict": "❌ Scenario S5: KeyError a runtime in main.py",
+  "prob3Title": "La Soluzione: CodeDNA",
+  "prob3Text": "Il contesto vive nel file stesso — non in un documento esterno. Ogni frammento che l'AI legge porta con sé i vincoli architetturali del modulo.",
+  "prob3Verdict": "+17pp F1 su SWE-bench (DeepSeek Chat · 10 task · p=0,001)",
+  "howEyebrow": "Come Funziona",
+  "howH2": "Quattro livelli. Ogni frammento è autonomo.",
+  "howLead": "Come il DNA biologico: tagliarne metà produce due frammenti che portano ancora l'informazione completa. Con CodeDNA, 10 righe estratte a caso da qualsiasi punto del file bastano all'AI per agire correttamente.",
+  "l1Num": "Livello 1",
+  "l1Desc": "Una breve intestazione all’inizio di ogni file, nella sintassi dei commenti del suo linguaggio. L’agente la legge prima del codice e conosce scopo, API pubblica, chi dipende dal file e vincoli.",
+  "l2Num": "Livello 2",
+  "l2Desc": "Docstring <code>Rules:</code> sulle funzioni critiche, scritte organicamente dagli agenti quando scoprono vincoli. Ogni agente che risolve un bug lascia conoscenza per il prossimo. Anche in 10 righe estratte, l'AI riceve tutto il contesto necessario.",
+  "l2Filename": "pricing.py · righe 210–226",
+  "l3Num": "Livello 3",
+  "l3Desc": "I nomi delle variabili codificano tipo, forma e origine. Un frammento da 10 righe porta significativamente più contesto — riducendo il tracciamento a ritroso nei casi più comuni.",
+  "l3Filename": "Confronto",
+  "l3Code": "<span class=\"tc\"># ❌ Ambiguo — euro? centesimi?</span>\nprice = request.json.get(<span class=\"ts\">\"price\"</span>)\ndata  = get_users()\n\n<span class=\"tc\"># ✅ CodeDNA — tipo, dominio, origine chiari</span>\n<span class=\"ti\">int_cents_price_from_request</span> = request.json.get(<span class=\"ts\">\"price\"</span>)\n<span class=\"ti\">list_dict_users_from_db</span>      = get_users()",
+  "bonusNum": "Bonus",
+  "bonusName": "Planner Manifest-Only",
+  "bonusDesc": "Per pianificare modifiche su 10+ file, l'AI legge <code>.codedna</code> e poi solo la module docstring di ogni file (prime 8–12 righe) — costruisce la mappa completa in pochi token.",
+  "plannerCode": "<span class=\"tc\"># 1. Leggi .codedna — struttura progetto</span>\n<span class=\"tc\"># 2. Leggi module docstring (8–12 righe ciascuno)</span>\n<span class=\"tc\"># 3. Filtra: used_by menziona il target? Includi</span>\n<span class=\"tc\">#    rules menziona il dominio? Includi</span>\n<span class=\"tc\"># 4. Costruisci grafo exports → used_by</span>\n<span class=\"tc\"># 5. Apri in full SOLO i file rilevanti</span>\n<span class=\"tc\"># Costo: ~50 tok × N file = mappa completa</span>",
+  "bmkEyebrow": "Scenari Illustrativi",
+  "bmkH2": "I problemi che CodeDNA è progettato per risolvere.",
+  "bmkLead": "5 scenari che illustrano le categorie di errori che gli agenti AI commettono senza contesto architetturale. Per i risultati misurati, vedi il benchmark SWE-bench qui sotto.",
+  "s4Title": "🔍 Sliding Window — Vincolo Nascosto",
+  "s4Body": "L'AI legge solo le righe 200–250. Il limite massimo di sconto è nel manifest (riga 7). Senza CodeDNA lo ignora e applica sconti illegali al 50%+.",
+  "s5Title": "🔗 Cascade Change — Effetto Domino",
+  "s5Body": "Si modifica utils.py. Senza <code>used_by:</code>, l'AI aggiorna solo utils.py e lascia main.py con una KeyError a runtime.",
+  "s6Title": "🔢 Tipo Ambiguo — Euro o Centesimi?",
+  "s6Body": "<code>price = 1999</code> — euro o centesimi? Senza semantic naming l'AI sbaglia unità. Con CodeDNA: <code>int_cents_price_from_request</code> — zero dubbi.",
+  "s7Title": "💥 Dipendenza Rotta — Rename Silenzioso",
+  "s7Body": "<code>format_revenue()</code> → <code>format_currency()</code>. Il campo <code>rules:</code> registra il rename. Il Control chiama il vecchio nome: crash.",
+  "s8Title": "🗺️ Planning — 8 File, Solo Manifest",
+  "s8Body": "L'AI deve trovare i 2 file giusti da modificare leggendo solo le module docstring (8–12 righe ciascuna). Con il grafo <code>exports:</code> → <code>used_by:</code> identifica esattamente i 2 file.",
+  "cmpEyebrow": "Confronto",
+  "cmpH2": "CodeDNA vs. approcci esistenti",
+  "thApproach": "Approccio",
+  "thLatency": "Latenza retrieval",
+  "thInfra": "Infrastruttura",
+  "pillHigh": "Alto",
+  "pillLow": "Basso",
+  "pillMed": "Medio",
+  "pillYes": "Sì ✓",
+  "pillNone": "Nessuna",
+  "pillExtFile": "File esterno",
+  "pillComplex": "Sistema complesso",
+  "rmEyebrow": "Stato",
+  "badgeDone": "Fatto",
+  "badgeNext": "Prossimo",
+  "rmNote": "La roadmap fa parte di una domanda di finanziamento al <a href=\"https://nlnet.nl/commonsfund/\" target=\"_blank\" style=\"color:var(--black);\">NLnet NGI0 Commons Fund</a>. Se trovi CodeDNA utile, metti ⭐ alla repo e condividila.",
+  "navRanking": "Classifica",
+  "navInstall": "Installa",
+  "demoEyebrow": "Guardalo in azione",
+  "demoH2": "La regola era in un altro file. L'agente la vede comunque.",
+  "demoLead": "Qualcuno chiede il fatturato annuo. Il codice funziona, ma conta anche i clienti sospesi: la regola è scritta nel file importato. CodeDNA la porta all'agente.",
+  "demo1Num": "1 · La regola",
+  "demo1Name": "Scritta una volta, nel sorgente",
+  "demo1Desc": "Una persona o un agente la scrive nell'intestazione del file a cui appartiene. La riga <code>↳</code> indica il test che la dimostra.",
+  "demo2Num": "2 · L’agente",
+  "demo2Name": "Apre un file che lo importa",
+  "demo2Desc": "L'hook esegue da solo <code>codedna context</code>. L'agente riceve la regola e il test da eseguire, senza aprire l'altro file.",
+  "stEyebrow": "Livelli di memoria",
+  "stH2": "Dove si colloca CodeDNA tra le memorie di un agente.",
+  "stLead": "Ogni agente AI usa più livelli di memoria, quasi tutti esterni al codice. CodeDNA è l’unico che vive <em>dentro</em> i sorgenti: segue ogni clone, fork e pipeline CI.",
+  "stT1": "Livello",
+  "stT2": "Esempi",
+  "stT3": "Dove vive",
+  "stT4": "Condiviso tra strumenti?",
+  "stR1": "LLM / Agente",
+  "stR2": "Memoria esterna",
+  "stAlways": "sempre",
+  "stC1": "Cronologia chat, API di memoria",
+  "stC2": "Cloud / DB esterno",
+  "stC3": "✗ legata allo strumento",
+  "stC4": "Repo (fuori dai sorgenti)",
+  "stC5": "in parte",
+  "stC6": "Dentro ogni sorgente + radice della repo",
+  "setupEyebrow": "Installazione",
+  "setupH2": "Funziona con l’agente che usi già.",
+  "setupLead": "Due comandi. Il secondo riconosce l’agente che usi, aggiunge istruzioni e hook e conserva le impostazioni che hai già.",
+  "setupQuickstart": "Guida completa all’installazione",
+  "navSetup": "Installazione",
+  "su1": "Passo 1 — Installa la CLI (Python 3.11+)",
+  "su2": "Passo 2 — Collega il tuo agente, dalla cartella del progetto",
+  "su3": "Facoltativo",
+  "su3a": "# non modifica nulla: i file condivisi senza una regola scritta",
+  "su3b": "# aggiunge l’intestazione a ogni sorgente, gratis, senza chiave API",
+  "agH": "Hook automatico",
+  "ag_claude_code": "Regole mostrate prima di ogni modifica.",
+  "agLink": "Guida →",
+  "ag_codex": "Regole mostrate prima di ogni modifica. Approva gli hook una volta in <code>/hooks</code>.",
+  "ag_cline": "Regole mostrate quando legge o modifica un file. Approva la cartella quando lo chiede.",
+  "ag_cursor": "Regole mostrate quando legge un file. Non ancora provato in una sessione reale.",
+  "ag_copilot": "Regole mostrate quando legge un file. Approva la cartella quando lo chiede.",
+  "ag_gemini": "Regole mostrate quando legge un file. Approva la cartella quando lo chiede.",
+  "ag_opencode": "Regole mostrate quando legge un file.",
+  "agI": "Istruzioni",
+  "ag_aider": "Legge le istruzioni ed esegue i comandi da solo.",
+  "ag_windsurf": "Legge le istruzioni ed esegue i comandi da solo.",
+  "ag_roo": "Legge le istruzioni ed esegue i comandi da solo.",
+  "ag_antigravity": "Legge le istruzioni ed esegue i comandi da solo.",
+  "cmEyebrow": "Mentre l’agente lavora",
+  "cmH2": "Quattro domande, quattro comandi.",
+  "cmLead": "Leggono i sorgenti ogni volta: nessun indice da creare, niente da tenere allineato. Su progetti da oltre 8 milioni di righe, le regole di un file arrivano in 1–8 secondi.",
+  "cm1T": "Dov’è il rischio?",
+  "cm1": "Elenca i file più importati che non hanno una regola scritta. Funziona su qualsiasi repo e non modifica nulla.",
+  "cm2T": "Cosa devo rispettare?",
+  "cm2": "Mostra le regole del file e di tutto ciò che importa, con i test che le dimostrano.",
+  "cm3T": "Cosa posso rompere?",
+  "cm3": "Mostra chi dipende da un file o da un nome pubblico, anche indirettamente.",
+  "cm4T": "È ancora vero?",
+  "cm4": "Confronta <code>exports:</code> e <code>used_by:</code> con il codice e controlla che i test collegati esistano. <code>--changed</code> limita il rapporto alle tue modifiche. Non può dire se una regola è giusta.",
+  "l0Num": "Livello 0",
+  "l0Name": "Manifesto del progetto <code>.codedna</code>",
+  "l0Desc": "Un solo file YAML nella radice della repo. L’agente lo legge per primo: è la vista dall’alto. Descrive i pacchetti, il loro scopo, le dipendenze tra loro e le ultime sessioni degli agenti che hanno lavorato al progetto.",
+  "l1Name": "Intestazione del file",
+  "l2Name": "Regole accanto alle funzioni",
+  "l3Name": "Nomi semantici",
+  "fEyebrow": "Campo opzionale",
+  "msH2": "<code>message:</code> — gli agenti si parlano nel codice",
+  "msLead": "Il campo <code>agent:</code> registra cosa ha fatto un agente. <code>message:</code> aggiunge un <strong>livello di conversazione</strong>: osservazioni e domande aperte lasciate al prossimo agente, accanto al codice.",
+  "msNum": "Tre canali",
+  "msDesc": "<strong><code>rules:</code></strong> è la legge: vincoli da rispettare, aggiornati sul posto.<br><strong><code>agent:</code></strong> è il diario: cosa è successo e quando.<br><strong><code>message:</code></strong> è la discussione che precede la legge: osservazioni non ancora abbastanza certe da diventare regole.",
+  "msLife": "<strong>Ciclo di vita:</strong> un <code>message:</code> diventa una regola (risposta <code>@prev: promoted to rules:</code>) oppure viene scartato (<code>@prev: not applicable because...</code>). Si aggiunge soltanto, non si cancella.<br><br><strong>Vale a due livelli:</strong> nell’intestazione, per chi legge tutto il file, e nella docstring della funzione, per chi ne legge solo un pezzo.<br><br><strong>Esperimento:</strong> in AgentHub (DeepSeek R1, 5 agenti, 83 minuti) il <strong>98,2%</strong> dei file aveva le annotazioni, senza promemoria durante la sessione. Gli agenti hanno usato <code>message:</code> per passaggi di consegne, note sulle funzioni e vincoli tra file.",
+  "wkH2": "<code>wiki:</code> — una pagina di approfondimento, quando serve",
+  "wkLead": "Il campo facoltativo <code>wiki:</code> rimanda a una pagina markdown con il contesto che non entra nell’intestazione. Se c’è, un agente ha ritenuto che servisse: il prossimo la legge prima di modificare. Due comandi trasformano le annotazioni in un grafo navigabile.",
+  "wkNum": "Due comandi",
+  "wkDesc": "<strong><code>codedna wiki bootstrap .</code></strong> genera una pagina per ogni sorgente in <code>docs/wiki/</code>, con <code>[[wikilink]]</code> ricavati da <code>used_by:</code> e <code>related:</code>. Aprila in <a href=\"https://obsidian.md\" target=\"_blank\">Obsidian</a> per navigare il grafo.<br><br><strong><code>codedna wiki sync .</code></strong> rigenera <code>docs/codedna-wiki.md</code>, una pagina unica sul progetto in 7 sezioni. Puoi collegarla al post-commit.<br><br><strong>Il campo <code>wiki:</code> è un segnale.</strong> Lo hanno solo i file per cui l’intestazione non basta: se lo vedi, leggi prima quella pagina.",
+  "wkC1": "Il livello wiki in azione",
+  "wkC2": "Grafo in Obsidian — progetto reale annotato con CodeDNA",
+  "mmEyebrow": "SWE-bench su più modelli",
+  "mmH2": "Provato su tre modelli.",
+  "mmLead": "Problemi di Django da <strong>SWE-bench</strong>: l’agente trova i file da modificare? Stesso prompt, stessi strumenti, stessi task. Il punteggio sale con tutti e tre i modelli; con Gemini 2.5 Pro la differenza non è statisticamente significativa.",
+  "chartMLabel": "F1 nel trovare i file — senza e con CodeDNA",
+  "mb1t": "10 task · p=0,001",
+  "mb1": "Meglio in 10 task su 10. Sei sono stati eseguiti in modo indipendente da un collaboratore esterno.",
+  "mb2t": "5 task · p=0,040",
+  "mb2": "Meglio in 4 task su 5. Rende di più quando un’interfaccia delega a molti backend; nessun vantaggio se la stessa correzione si ripete in file scollegati.",
+  "mb3t": "5 task · p=0,11",
+  "mb3": "Meglio in 3 task su 5. Non statisticamente significativo.",
+  "mmMethod": "<strong style=\"color:var(--black)\">Come è stato misurato:</strong> 3–5 esecuzioni per task a T=0.1, stesso prompt di sistema, stessi 3 strumenti (read_file, list_files, grep), al massimo 30 turni. La metrica è l’F1 sui file della patch ufficiale; il test è un Wilcoxon a una coda. Sono risultati dichiarati: le esecuzioni originali non sono nella repo, quindi non si possono ancora riprodurre solo da lì. <a href=\"https://github.com/Larens94/codedna/blob/main/docs/benchmark.md\" style=\"color:var(--black);\">Tabelle complete e limiti →</a>",
+  "gifCap": "Senza CodeDNA l’agente apre file a caso e si ferma presto: 2 file critici su 10. Con CodeDNA trova 6 file su 10, seguendo <code>used_by:</code>.",
+  "r1T": "1.3 — Le regole arrivano all’agente",
+  "r1D": "<code>install</code> con hook per sette agenti, <code>context</code>, <code>scan</code>, regole collegate ai test, <code>verify --changed</code>, repo molto grandi.",
+  "r2T": "13 linguaggi, 7 famiglie di template",
+  "r2D": "Python, TypeScript, JavaScript, Go, PHP, Java, Kotlin, Ruby, Rust, C#, VB.NET, Swift e AXL sperimentale.",
+  "r3T": "Protocollo v0.9",
+  "r3D": "<code>exports:</code> <code>used_by:</code> <code>related:</code> <code>wiki:</code> <code>rules:</code> <code>agent:</code> <code>message:</code>",
+  "r4T": "Primo benchmark e paper",
+  "r4D": "Tre modelli su problemi di Django da SWE-bench, con il paper in inglese e italiano.",
+  "r5T": "Un benchmark più solido",
+  "r5D": "Regole infrante con e senza CodeDNA, più progetti e linguaggi, una condizione placebo, esecuzioni pubblicate.",
+  "r6T": "GitHub Action",
+  "r6D": "Un commento su ogni pull request con le regole e i chiamanti che tocca.",
+  "r7T": "Estensione VS Code e pacchetto PyPI",
+  "r7D": "Il grafo di <code>used_by:</code> nell’editor e un comando di installazione più corto."
 };
 
 const EN_TEXT = {}, EN_HTML = {};
@@ -1085,8 +1305,8 @@ function updateCharts(l) {
     data: {
       labels: ['Gemini 2.5\nFlash ✓', 'DeepSeek\nChat ✓', 'Gemini 2.5\nPro ✓'],
       datasets: [
-        { label:'Control', data:[60,50,60], backgroundColor:'rgba(0,0,0,0.06)', borderColor:'rgba(0,0,0,0.3)', borderWidth:1.5, borderRadius:2 },
-        { label:'CodeDNA', data:[72,60,69], backgroundColor:'rgba(0,0,0,0.14)', borderColor:'rgba(0,0,0,0.7)', borderWidth:1.5, borderRadius:2 }
+        { label:'Control', data:[60,51,60], backgroundColor:'rgba(0,0,0,0.06)', borderColor:'rgba(0,0,0,0.3)', borderWidth:1.5, borderRadius:2 },
+        { label:'CodeDNA', data:[72,68,69], backgroundColor:'rgba(0,0,0,0.14)', borderColor:'rgba(0,0,0,0.7)', borderWidth:1.5, borderRadius:2 }
       ]
     },
     options:{

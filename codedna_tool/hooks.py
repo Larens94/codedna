@@ -3,6 +3,7 @@
 exports: _TIMEOUT_SECONDS | _MAX_FILES | _PATH_KEYS | _PATCH_FILE | _BLOCK_START | _BLOCK_END | INSTRUCTION_BLOCK | _MODE_TEXT | _EDIT_TOOLS | installed_hooks(root) | hook_response(agent, event, fallback_root) | HOOK_AGENTS | _CLINE_SCRIPT | _OPENCODE_PLUGIN | install_hooks(root, agent) | detect_running_agent(environ) | add_instruction_block(path)
 used_by: codedna_tool/audit.py → installed_hooks
          codedna_tool/cli.py → HOOK_AGENTS, add_instruction_block, detect_running_agent, hook_response, install_hooks
+         tests/test_docs.py → HOOK_AGENTS, _config
          tests/test_hooks.py → HOOK_AGENTS, INSTRUCTION_BLOCK, _session_text, add_instruction_block, detect_running_agent, hook_response, install_hooks
 related: codedna_tool/context.py — builds the rules text delivered by these hooks
 rules:   A hook MUST never fail, block or delay an agent for long: any problem means "print nothing, exit 0".

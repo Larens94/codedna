@@ -29,21 +29,28 @@ Use both. At session start, read `.codedna` first, then your tool's native memor
 Run this from the root of your project:
 
 ```bash
-pipx install git+https://github.com/Larens94/codedna.git
-codedna install --path . --tools codex --no-wiki-sync
-codedna init . --no-llm
-codedna doctor --path .
+pipx install git+https://github.com/Larens94/codedna.git   # Python 3.11+
+codedna install
 ```
 
-Replace `codex` with the tool you use, or pass several values for a mixed team:
+`codedna install` finds the agent you use and works offline. It adds a marked block to the agent's instruction file, merges the hooks into the settings you already have, creates `.codedna`, and adds a Git check that stops commits of source files without a header. Start a new session of your agent afterwards.
+
+To choose the agents, or for scripts and CI, name them:
 
 ```bash
-codedna install --path . --tools claude codex opencode --no-wiki-sync
+codedna install --path . --tools codex --no-wiki-sync
+codedna install --path . --tools claude codex opencode --no-wiki-sync   # mixed team
 ```
 
-Supported values: `claude` · `codex` · `aider` · `cursor` · `copilot` · `cline` · `windsurf` · `opencode` · `agents` · `all`.
+Supported values: `claude` · `codex` · `cursor` · `copilot` · `cline` · `gemini` · `opencode` · `aider` · `windsurf` · `roo` · `agents` (Antigravity) · `all`.
 
-The installer adds the tool's native instructions, the available enforcement hooks or plugin, the shared Git pre-commit gate, and `.codedna`. Existing instruction files and Git hooks are preserved.
+Then, if you want:
+
+```bash
+codedna scan .            # changes nothing: the most imported files with no written rule
+codedna init . --no-llm   # free: adds a header to every source file now
+codedna doctor            # checks that the setup is complete
+```
 
 The older curl installer remains available as a prompt-only fallback when the CLI cannot be installed:
 
@@ -74,6 +81,8 @@ All modes include L1 headers + L2 function Rules: + `rules:` + `agent:`.
 ---
 
 ## Step 1 — Install for your AI tool
+
+The command above already does this. The texts below are for a manual setup, without the CLI: they give the agent instructions only, with no hooks.
 
 ### Antigravity
 
@@ -243,6 +252,7 @@ pipx install git+https://github.com/Larens94/codedna.git
 codedna init . --no-llm  # free structural pass; auto-detects all supported languages
 codedna update .         # incremental — only unannotated files
 codedna check .          # coverage report, no changes
+codedna context <file>   # rules of a file and of the files it imports
 codedna verify .         # structural drift report after edits
 ```
 

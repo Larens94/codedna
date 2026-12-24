@@ -6,4 +6,37 @@ on:
   pull_request:
     branches: [ main ]
 
-jobs: {}
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests, lint and annotations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: [ "3.11", "3.13" ]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Tests
+        run: pytest tests/ -q --tb=short
+
+      - name: Lint
+        run: ruff check codedna_tool tests
+
+      - name: Header format
+        run: python tools/validate_manifests.py codedna_tool
+
+      - name: Annotations match the code
+        run: codedna verify .

@@ -8,7 +8,7 @@ Extends Claude Code with the [CodeDNA](https://github.com/Larens94/codedna) in-s
 - **/codedna:check** — coverage report: which files lack annotation, which `used_by:` references are stale
 - **/codedna:manifest** — full architectural map in one pass (replaces 10-20 file reads)
 - **/codedna:impact `<file>`** — cascade dependency chain before a refactor
-- **4 automatic hooks** — SessionStart (reads `.codedna`), PreToolUse (reminds to read docstring), PostToolUse (validates L1 + L2 annotations on every Write/Edit), Stop (session end reminder)
+- **4 automatic hooks** — SessionStart (reads `.codedna`), PreToolUse (shows the rules of the file and of the files it imports; needs the `codedna` CLI), PostToolUse (validates L1 + L2 annotations on every Write/Edit), Stop (session end reminder)
 - **codedna-reviewer agent** — on-demand compliance reviewer, invokable via `/agents`
 
 ## Install
@@ -43,7 +43,7 @@ CodeDNA is an inter-agent communication protocol embedded in source files. Every
 - **`agent:`** — append-only session log from previous AI agents
 - **`message:`** — agent-to-agent chat: open observations, promoted to `rules:` or dismissed
 
-This gives any AI agent instant architectural context without reading dozens of files. Supports 12 programming languages across 28 extensions, plus 7 template families; AXL uses experimental native frames rather than comments.
+This gives any AI agent instant architectural context without reading dozens of files. Supports 13 programming languages across 29 extensions, plus 7 template families; AXL uses experimental native frames rather than comments.
 
 See the [full spec](https://github.com/Larens94/codedna/blob/main/SPEC.md) for details.
 

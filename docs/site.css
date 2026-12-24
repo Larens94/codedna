@@ -466,3 +466,25 @@ footer .logo-mark { width:34px !important; height:34px !important; }
   .docs-pagination a:last-child { align-items:flex-start; text-align:left; }
   .docs-page-meta { gap:6px; }
 }
+
+/* Small screens: code scrolls inside its box, text never leaves the screen. */
+.level-item > *, .level-code .code-block { min-width: 0; }
+.level-code .code-pre { overflow-x: auto; }
+@media (max-width: 900px) {
+  .level-item { grid-template-columns: minmax(0, 1fr) !important; }
+}
+@media (max-width: 600px) {
+  .table-wrap { overflow-x: auto; }
+  .table-wrap table { min-width: 30rem; }
+  .agents-table table { min-width: 0; }
+  .agents-table th:nth-child(3), .agents-table td:nth-child(3) { display: none; }
+}
+
+/* Copy buttons stay visible and never cover the command. */
+.install-box { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.install-box > div { min-width: 0; }
+.install-box code { overflow-wrap: anywhere; }
+.install-box .cp { position: static !important; flex: none; color: #4b5563 !important; background: #f3f4f6 !important; border: 1px solid #d9dce1 !important; }
+.cb pre { padding-right: 5rem !important; white-space: pre-wrap; overflow-wrap: anywhere; }
+.setup-code-block pre { word-break: normal !important; overflow-wrap: anywhere; }
+.stack-table-wrap { overflow-x: auto; }

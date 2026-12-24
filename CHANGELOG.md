@@ -4,6 +4,12 @@ All notable changes to CodeDNA will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **Website and guides describe the current installation.** The home page shows what an agent sees, the install guide covers all eleven agents with the files `codedna install` writes, and the Italian version is complete. Tests compare the site with the CLI.
+- **The benchmark section agrees with `docs/benchmark.md`.** The DeepSeek card and chart showed older figures (50% → 60%, "not significant") next to the current ones (51% → 68%, p=0.001). The page now says that Gemini 2.5 Pro is not significant and that the raw runs are not published.
+- **CI runs again** on `main` and on pull requests: tests, lint and `codedna verify`.
+
 ## [1.3.0] — 2026-12-24
 
 ### Added

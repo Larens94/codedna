@@ -3,9 +3,8 @@
 
 # CodeDNA Wiki
 
-Last refreshed: 2026-04-21
+Last refreshed: 2026-12-24
 Primary structural source: [.codedna](../.codedna)
-Semantic support artifacts: [.planning/codebase/](../.planning/codebase)
 Per-file Obsidian vault: [docs/wiki/](wiki/)
 
 ## Identity
@@ -46,6 +45,8 @@ The operational heart of the repo is [codedna_tool/cli.py](../codedna_tool/cli.p
 - install-time integration setup
 - manifest generation
 
+Newer features have their own modules: `context.py` (rules shown before an edit), `hooks.py` (agents), `audit.py` (`verify`, `impact`, `doctor`) and `scan.py`.
+
 This is the highest-leverage file for product changes and the riskiest place for regressions.
 
 ### 2. Language adapter layer
@@ -55,7 +56,7 @@ This is the highest-leverage file for product changes and the riskiest place for
 - tree-sitter for strong structural extraction where bindings exist
 - regex fallback adapters for resilience and portability
 
-The stable contract is [codedna_tool/languages/base.py](../codedna_tool/languages/base.py).
+Imports are resolved to files in [codedna_tool/languages/linker.py](../codedna_tool/languages/linker.py), for every compiled language and PHP. The stable contract is [codedna_tool/languages/base.py](../codedna_tool/languages/base.py).
 
 ### 3. Protocol and documentation layer
 
@@ -83,7 +84,7 @@ The benchmark and experiment surfaces exist to demonstrate or stress the protoco
 
 - `benchmark_agent/` for benchmark harnesses and live benchmark UI/server
 - `experiments/` for multi-agent product experiments
-- `paper/`, `thesis/`, `docs/` for publication and visualization artifacts
+- `paper/`, `docs/` for publication and visualization artifacts
 
 These directories are important context, but they should not dominate everyday product edits.
 
@@ -94,10 +95,10 @@ These directories are important context, but they should not dominate everyday p
 `codedna install` prepares a project with:
 
 - prompt templates for agent runtimes
-- optional hook setup
+- one hook per agent, all running `codedna hook <agent>`
 - a starter `.codedna`
 
-This path depends on remote template fetches from GitHub raw URLs.
+It works offline: texts and hook settings live in [codedna_tool/hooks.py](../codedna_tool/hooks.py).
 
 ### Annotation flow
 
@@ -136,13 +137,13 @@ It is less opinionated, today, about validating higher-level semantic synthesis.
 
 `codedna_tool/cli.py` changes easily accumulate unrelated responsibilities. Any new feature should either stay very small or carve out a helper boundary.
 
-### Remote integration templates
+### Agent hook formats
 
-Install-time prompt files and hooks are fetched remotely. Template drift can desynchronize packaged behavior from repository expectations.
+Each agent has its own event names and settings file. They can change with a new release of the agent: [codedna_tool/hooks.py](../codedna_tool/hooks.py) lists the versions that were checked.
 
 ### Research noise
 
-`experiments/` is much larger than the production package. Agents can burn context there if they do not anchor on `.codedna`, `.planning/codebase/`, and `codedna_tool/` first.
+`experiments/` is much larger than the production package. Agents can burn context there if they do not anchor on `.codedna` and `codedna_tool/` first.
 
 ### Semantic gap
 
@@ -152,7 +153,6 @@ Before this fork, the repo had structural truth and local file truth but no dura
 
 Refresh this wiki when:
 
-- `.planning/codebase/` is regenerated
 - `codedna_tool/cli.py` changes meaningfully
 - install/integration strategy changes
 - language adapter architecture changes
@@ -161,8 +161,7 @@ Refresh this wiki when:
 When refreshing:
 
 1. re-read `.codedna`
-2. re-read `.planning/codebase/*.md`
-3. inspect only the changed files needed to update the semantic model
-4. keep this file compact and explanatory rather than exhaustive
+2. inspect only the changed files needed to update the semantic model
+3. keep this file compact and explanatory rather than exhaustive
 
 <!-- AGENT NOTES · edits below survive `codedna wiki sync` -->

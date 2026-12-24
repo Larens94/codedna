@@ -13,7 +13,7 @@
   <a href="https://doi.org/10.5281/zenodo.19158336"><img src="https://img.shields.io/badge/DOI-zenodo.19158336-blue" alt="DOI"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License"></a>
   <a href="https://github.com/Larens94/codedna/actions/workflows/ci.yml"><img src="https://github.com/Larens94/codedna/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="docs/languages.md"><img src="https://img.shields.io/badge/languages-11-6366f1" alt="Languages"></a>
+  <a href="docs/languages.md"><img src="https://img.shields.io/badge/languages-13-6366f1" alt="Languages"></a>
   <a href="https://discord.gg/7Fs5J2ua"><img src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
@@ -463,7 +463,7 @@ codedna mode agent    # protocollo completo
 | | |
 |---|---|
 | [SPEC.md](./SPEC.md) | Specifica del protocollo v0.9 |
-| [docs/languages.md](docs/languages.md) | 12 linguaggi, 28 estensioni, 7 famiglie di template, framework awareness |
+| [docs/languages.md](docs/languages.md) | 13 linguaggi, 29 estensioni, 7 famiglie di template, framework awareness |
 | [docs/benchmark.md](docs/benchmark.md) | Risultati SWE-bench, integrità annotazioni |
 | [docs/experiments.md](docs/experiments.md) | Esperimenti multi-agente |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Setup sviluppo, guida ai contributi |
@@ -477,9 +477,9 @@ Tutti i componenti sono funzionanti e testati — il protocollo, la CLI e il ben
 | Area | Cosa funziona | Prossimi passi |
 |---|---|---|
 | **Protocollo v0.9** | `exports:` `used_by:` `related:` `rules:` `agent:` `message:` — tutti i campi implementati | Auto-generazione `related:` via LLM, rilevamento annotazioni stale |
-| **CLI** | `init` `update` `refresh` `check` `verify` `impact` `doctor` `manifest` `mode` `install` — 12 linguaggi | Pubblicazione PyPI, ulteriore verifica semantica cross-cutting |
+| **CLI** | `init` `update` `refresh` `check` `verify` `impact` `doctor` `manifest` `mode` `install` `context` `scan` — 13 linguaggi | Pubblicazione PyPI, ulteriore verifica semantica cross-cutting |
 | **Benchmark** | 10 task Django (DeepSeek +17pp p=0.001), +13pp (Gemini Flash p=0.040) | Condizione placebo, effect size, 20+ task, 5+ modelli |
-| **Integrazioni** | Plugin Claude Code, Cursor, Copilot, Cline, OpenCode, Windsurf hooks | Estensione VS Code, GitHub Action per CI |
+| **Integrazioni** | Hook per Claude Code, Codex, Cursor, Copilot, Cline, Gemini CLI, OpenCode; istruzioni per Aider, Windsurf, Roo Code, Antigravity | Estensione VS Code, GitHub Action per CI |
 | **Linguaggi** | Python, PHP, TypeScript, Go, Java, Kotlin, Ruby, Rust, C#, VB.NET, Swift + 7 template engine | Più test su progetti reali non-Python |
 | **Ricerca** | Esperimenti multi-agente (98.2% adozione, 1.6x più veloce), benchmark SWE-bench | Preprint arXiv, studio placebo + ablazione |
 
