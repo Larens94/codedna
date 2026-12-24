@@ -1,6 +1,6 @@
 """test_docs.py — Guards public documentation against stale product claims.
 
-exports: ROOT | test_public_docs_share_canonical_product_facts() | test_agent_templates_use_current_workflow() | test_key_markdown_local_links_resolve() | test_challenge_board_never_ships_fictional_submissions() | test_site_describes_the_real_cli() | test_site_links_and_translations_resolve()
+exports: ROOT | test_public_docs_share_canonical_product_facts() | test_agent_templates_use_current_workflow() | test_key_markdown_local_links_resolve() | test_challenge_board_never_ships_fictional_submissions() | test_site_describes_the_real_cli() | test_site_links_and_translations_resolve() | test_no_api_keys_in_tracked_files()
 used_by: none
 related: tests/test_cli.py — validates the commands documented here
 rules:   exported module constants must be listed; keep assertions limited to stable product contracts, not editorial wording
@@ -8,6 +8,7 @@ agent:   gpt-5 | openai | 2026-08-21 | s_20260821_docs_consistency | added docum
 gpt-5 | openai | 2026-08-21 | s_20260821_axl | update public language contracts for experimental native AXL support
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | forbid fictional rows on the public challenge board
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_site | the site is checked against the CLI, the hook files and the Italian table
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_security | no tracked file may hold an API key
 message: "update these contracts only when language counts, protocol version, or canonical commands intentionally change"
 """
 
@@ -143,3 +144,17 @@ def test_site_links_and_translations_resolve() -> None:
     keys = set(re.findall(r'data-i18n(?:-html)?="([^"]+)"', home))
     italian = set(re.findall(r'^  "(\w+)": ', home.split("const IT = {", 1)[1].split("\n};", 1)[0], re.MULTILINE))
     assert keys == italian
+
+
+def test_no_api_keys_in_tracked_files() -> None:
+    """Fail when a tracked file holds something shaped like a real credential.
+
+    Rules: report the file name only, never the match — CI logs are public.
+    """
+    key = re.compile(
+        rb"\bsk-(?:proj-|ant-|or-)?[A-Za-z0-9_-]*[0-9][A-Za-z0-9_-]{24,}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{36}"
+        rb"|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{34}|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    )
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+    paths = [ROOT / os.fsdecode(name) for name in listed.split(b"\0") if name]
+    assert [str(p.relative_to(ROOT)) for p in paths if p.is_file() and key.search(p.read_bytes())] == []

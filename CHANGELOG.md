@@ -4,6 +4,11 @@ All notable changes to CodeDNA will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- Removed an API key hardcoded in an experiment script. A test now fails when a tracked file contains something shaped like a credential.
+- `SECURITY.md` lists the supported versions again.
+
 ### Changed
 
 - **Website and guides describe the current installation.** The home page shows what an agent sees, the install guide covers all eleven agents with the files `codedna install` writes, and the Italian version is complete. Tests compare the site with the CLI.

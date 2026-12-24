@@ -7,9 +7,12 @@ rules:   SHARED_TASK must be byte-identical for both conditions;
 agents must never know they are part of an experiment;
 the word 'codedna' must NEVER appear in any standard-condition instruction or comment;
 each condition writes only inside its own isolated output_dir (os.chdir + FileTools base_dir);
---reset deletes only experiments/runs/ — never other project files
+--reset deletes only experiments/runs/ — never other project files;
+DEEPSEEK_API_KEY comes only from the environment — never write a key in this file
+↳ tests/test_docs.py::test_no_api_keys_in_tracked_files
 agent:   claude-sonnet-4-6 | anthropic | 2026-03-30 | s_20260330_002 | New experiment — AgentHub webapp
 claude-sonnet-4-6 | anthropic | 2026-03-30 | s_20260330_003 | Switched to deepseek-reasoner; added SIGALRM timeout to _run_with_retry; CLI now detects incomplete runs and offers resume before creating new run; reduced max_retries to 2
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_security | removed a hardcoded API key; it stays in git history, so only revoking it makes it harmless
 message: "message: field now included in condition-A prompt — verify adoption rate vs experiment 1 (0/50 files)"
 USAGE:
 python run_experiment_webapp.py                          # run both conditions
@@ -29,9 +32,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Union
 
-# Ensure DEEPSEEK_API_KEY is set (fallback for experiment execution)
-if not os.getenv("DEEPSEEK_API_KEY"):
-    os.environ["DEEPSEEK_API_KEY"] = "sk-6f5fa3118d6740c589ef9d464e6ae27d"
+# Rules: DEEPSEEK_API_KEY comes only from the environment — NEVER write a key here, this repository is public.
 
 from agno.agent import Agent
 from agno.team import Team
