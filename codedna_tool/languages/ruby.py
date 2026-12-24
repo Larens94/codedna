@@ -11,6 +11,7 @@ agent:   claude-opus-4-6 | anthropic | 2026-04-14 | s_20260414_002 | fixed neste
 claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | fixed inject_header: no leading blank line when file has no shebang/frozen_string_literal (prefix only added when before is non-empty)
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | GATE 3: add inject_function_rules() — Ruby # comment Rules: insertion above func.start_line; has_doc and no-doc cases both insert at same position
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_codeql | add comment to empty except ValueError in require_relative dep resolution — CodeQL #1096
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | fix `require_relative "../x"` losing its used_by edge
 message:
 """
 
@@ -19,7 +20,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .base import LanguageAdapter, LangFileInfo, LangFuncInfo
+from .base import LanguageAdapter, LangFileInfo, LangFuncInfo, repo_relative
 
 _MODULE_RE   = re.compile(r"^\s*module\s+(\w+)", re.MULTILINE)
 _CLASS_RE    = re.compile(r"^\s*class\s+(\w+)", re.MULTILINE)
@@ -107,11 +108,8 @@ class RubyAdapter(LanguageAdapter):
             if "require_relative" in source[max(0, m.start()-20):m.start()]:
                 candidate = path.parent / f"{dep}.rb"
                 if candidate.exists():
-                    try:
-                        dep = str(candidate.relative_to(repo_root))
-                    except ValueError:
-                        # candidate outside repo_root — keep original dep string
-                        pass
+                    # candidate outside repo_root — keep original dep string
+                    dep = repo_relative(candidate, repo_root) or dep
             if dep not in list_str_deps:
                 list_str_deps.append(dep)
 

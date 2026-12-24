@@ -1,6 +1,6 @@
 """base.py — Abstract base class for CodeDNA v0.9 language adapters.
 
-exports: parse_codedna_comment_header(source, comment_prefix) | class LangFuncInfo | class LangFileInfo | class LanguageAdapter
+exports: repo_relative(candidate, repo_root) | parse_codedna_comment_header(source, comment_prefix) | class LangFuncInfo | class LangFileInfo | class LanguageAdapter
 used_by: codedna_tool/cli.py → parse_codedna_comment_header
          codedna_tool/languages/__init__.py → LanguageAdapter
          codedna_tool/languages/_treesitter.py → LanguageAdapter
@@ -9,7 +9,7 @@ used_by: codedna_tool/cli.py → parse_codedna_comment_header
          codedna_tool/languages/_ts_java.py → LangFileInfo, LangFuncInfo
          codedna_tool/languages/_ts_kotlin.py → LangFileInfo, LangFuncInfo
          codedna_tool/languages/_ts_php.py → LangFileInfo, LangFuncInfo
-         codedna_tool/languages/_ts_ruby.py → LangFileInfo, LangFuncInfo
+         codedna_tool/languages/_ts_ruby.py → LangFileInfo, LangFuncInfo, repo_relative
          codedna_tool/languages/_ts_rust.py → LangFileInfo, LangFuncInfo
          codedna_tool/languages/_ts_typescript.py → LangFileInfo, LangFuncInfo
          codedna_tool/languages/axl.py → LangFileInfo, LanguageAdapter
@@ -22,34 +22,48 @@ used_by: codedna_tool/cli.py → parse_codedna_comment_header
          codedna_tool/languages/jinja.py → LangFileInfo, LanguageAdapter
          codedna_tool/languages/php.py → LangFileInfo, LangFuncInfo, LanguageAdapter
          codedna_tool/languages/razor.py → LangFileInfo, LanguageAdapter
-         codedna_tool/languages/ruby.py → LangFileInfo, LangFuncInfo, LanguageAdapter
+         codedna_tool/languages/ruby.py → LangFileInfo, LangFuncInfo, LanguageAdapter, repo_relative
          codedna_tool/languages/rust.py → LangFileInfo, LanguageAdapter
          codedna_tool/languages/swift.py → LangFileInfo, LanguageAdapter
-         codedna_tool/languages/typescript.py → LangFileInfo, LangFuncInfo, LanguageAdapter
+         codedna_tool/languages/typescript.py → LangFileInfo, LangFuncInfo, LanguageAdapter, repo_relative
          codedna_tool/languages/vbnet.py → LangFileInfo, LanguageAdapter
          codedna_tool/languages/vue.py → LangFileInfo, LanguageAdapter
          tests/test_language_adapters.py → LangFuncInfo
 rules:   All adapters must be stateless (no instance state).
+Resolved import paths MUST go through repo_relative() — an uncollapsed `..` loses the graph edge.
 extract_info() must never raise — return empty defaults on failure.
 inject_header() must be idempotent: if header already present, return source unchanged.
 parse_codedna_comment_header() is the single parser for check, verify, refresh, and wiki.
 _build_header_lines() MUST emit agent: with 5 fields: model-id | provider | YYYY-MM-DD | session_id | narrative.
 Never change the field order in _build_header_lines() — downstream validators parse by position.
-agent:   claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_msg | add message: empty field to _build_header_lines() — visible to next agent even when empty
-claude-opus-4-6 | anthropic | 2026-04-18 | s_20260418_gate2 | fix multi-line used_by missing comment prefix — _build_header_lines now normalizes used_by like rules
-gpt-5 | openai | 2026-08-20 | s_20260820_hardening | document Rules contracts on every abstract public adapter method
-gpt-5 | openai | 2026-08-21 | s_20260821_axl | add native structured-annotation extension points for AXL
+agent:   gpt-5 | openai | 2026-08-21 | s_20260821_axl | add native structured-annotation extension points for AXL
 gpt-5 | openai | 2026-08-27 | s_20260827_header_parser | centralize comment-header parsing and accept compact PHPDoc/JSDoc blocks without leading stars
 claude-opus | anthropic | 2026-09-03 | s_20260903_singleline_block | single-line /** */ no longer leaves parse_codedna_comment_header in block mode (refresh deleted code)
 composer | cursor | 2026-09-06 | s_20260906_php_mixed | has_codedna_header scans full source (no 16KB cut) to prevent PHP mixed-file duplicates
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add repo_relative(): one place that collapses `..` in resolved import paths
 message:
 """
 
 from __future__ import annotations
 
+import os
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
+
+
+def repo_relative(candidate: Path, repo_root: Path) -> str | None:
+    """Return the canonical repo-relative path of a resolved import, or None outside the repo.
+
+    Rules:   Collapse `..` before comparing: `src/a/../types.ts` is not a key of the import graph,
+             so the edge would be lost silently. Normalise textually — resolving symlinks could
+             move the file outside repo_root.
+    """
+    try:
+        return str(Path(os.path.normpath(candidate)).relative_to(os.path.normpath(repo_root)))
+    except ValueError:
+        return None
 
 
 def parse_codedna_comment_header(source: str, comment_prefix: str) -> dict[str, str] | None:

@@ -30,14 +30,6 @@ packages:
 cross_cutting_patterns: {}
 
 agent_sessions:
-  - agent: "composer-2.5"
-    provider: "cursor"
-    date: "2026-09-08"
-    session_id: "s_20260908_001"
-    task: "Challenge honesty + experimental notes"
-    changed: ["docs/challenge.md","docs/challenge.it.md","docs/challenge.html","challenge/SUBMISSION_TEMPLATE.md","challenge/SUBMISSION_TEMPLATE.it.md","README.md","README-it.md"]
-    visited: ["docs/challenge.md","docs/challenge.it.md","docs/challenge.html","challenge/SUBMISSION_TEMPLATE.md","challenge/SUBMISSION_TEMPLATE.it.md","README.md","README-it.md"]
-    message: "Documented experimental agent×language caveat + honesty/Meet review + public lives in challenge rules."
   - agent: "claude-opus-5"
     provider: "anthropic"
     date: "2026-10-24"
@@ -70,3 +62,11 @@ agent_sessions:
     changed: ["CHANGELOG.md","codedna_tool/audit.py","codedna_tool/cli.py","integrations/install.sh","tests/test_audit.py"]
     visited: ["README.md","codedna_tool/audit.py","codedna_tool/cli.py","tests/test_audit.py","docs/challenge-board.json","docs/challenge-ranking.html","integrations/install.sh"]
     message: "verify failed right after init on 9/9 popular repos (crash on module-level with, capped exports, conditional names); now 7/9 clean. Open: verify cannot parse block-comment template headers (Laravel, Express). PyPI name codedna belongs to an unrelated project: all install hints use the git URL."
+  - agent: "claude-opus-5-6"
+    provider: "anthropic"
+    date: "2026-12-24"
+    session_id: "s_20261224_scan"
+    task: "Add codedna scan and remove fictional challenge rows"
+    changed: ["CHANGELOG.md","README-it.md","README.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/languages/_ts_ruby.py","codedna_tool/languages/base.py","codedna_tool/languages/ruby.py","codedna_tool/languages/typescript.py","docs/challenge-board.json","docs/challenge-ranking.html","docs/challenge.html","examples/typescript-api/src/models/user.ts","examples/typescript-api/src/utils/format.ts","tests/test_docs.py","codedna_tool/scan.py","tests/test_scan.py"]
+    visited: ["codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/languages/base.py","codedna_tool/languages/typescript.py","codedna_tool/languages/_ts_typescript.py","codedna_tool/languages/ruby.py","codedna_tool/languages/_ts_ruby.py","docs/challenge-board.json","docs/challenge-ranking.html","docs/challenge.html","tests/test_docs.py"]
+    message: "scan ranks imported files without rules, read-only. Fixed ../ imports missing from the TS/JS and Ruby graph, and init on one file writing used_by: none. Open: scan resolves no imports on Express (require), gin (Go packages), Laravel (PSR-4 under src/); TS re-exports are not edges; block-comment template headers still fail verify."

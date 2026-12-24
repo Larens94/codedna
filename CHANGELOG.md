@@ -6,6 +6,19 @@ All notable changes to CodeDNA will be documented in this file.
 
 ### Added
 
+- **`codedna scan [path]`** — first look at any repository, with or without CodeDNA. Ranks source files by how many other files import them and lists those with no written rule, with the number of files reached indirectly. Tests are excluded. Read-only, no setup, always exits 0 on a valid path.
+
+### Fixed
+
+- **`../` imports in TypeScript/JavaScript and Ruby were missing from `used_by:`, `impact` and `verify`.** The resolved path kept its `..` (`src/preset/../types.ts`) and never matched a file. On hono, `src/types.ts` showed 5 importers instead of 48. **After upgrading, run `codedna refresh .`**: `verify` will report the callers that were missing.
+- **`codedna init` on a single file or a subdirectory writes the real `used_by:`** for callers elsewhere in the project. A single file used to get `used_by: none`.
+
+### Removed
+
+- **Fictional rows on the public challenge ranking**, together with the demo banner and badge. The board is empty until real submissions arrive.
+
+### Added
+
 - **`codedna context <file>`** — pre-edit context pack: the file's own `rules:`, the module `rules:` of every file it directly imports, and for Python the `Rules:` docstring of each imported symbol. Closes the gap where a caller violates a constraint that lives in the file it calls (`used_by:`/`impact` only look the other way). Scans just the file and its imports, never the repository. Dependencies without a header are listed as "constraints unknown". `--json` for automation; `--hook` turns a PreToolUse event on stdin into a compact `additionalContext` payload, stays silent when there is nothing to add, and never fails the edit. The Claude hook written by `codedna install` and the plugin's `pre-edit-check.sh` now call it (falling back to a no-op / plain reminder when the CLI is not on PATH).
 - **Rule→test links (`↳`)** — a line starting with `↳` under a module `rules:` or a function `Rules:` names the test that proves the rule (`tests/test_billing.py::TestAmounts::test_amount_is_cents`). `codedna verify` reports a `rule_test_missing` error when the file or the named test no longer exists (also under `--changed`, when the deleted test belongs to an unchanged file's header); `codedna context` lists the linked tests to run after editing. Existence only — verify does not run the test. `codedna refresh` preserves the links.
 

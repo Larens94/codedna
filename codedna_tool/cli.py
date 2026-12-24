@@ -4,6 +4,7 @@
 exports: HAS_LITELLM | HAS_ANTHROPIC | class FuncInfo | class FileInfo | scan_file(path, repo_root) | scan_file_lang(path, repo_root, adapter) | build_used_by(infos) | build_ast_skeleton(source, rel) | class LLM | _EXPORTS_CAP | _CODEDNA_FIELD_RE | build_module_docstring(info, ub, rules, model_id) | inject_module_docstring(source, docstring) | inject_function_rules(source, func, rules_text) | _DEFAULT_SKIP_DIRS | collect_files(target, exclude, extensions) | run_lang_files(target, extensions, repo_root, exclude, model, dry_run, force, no_llm, verbose, api_key) | run(target, levels, model, dry_run, exclude, force, no_llm, only_public, verbose, api_key, repo_root, extensions) | cmd_refresh(target, repo_root, exclude, dry_run, verbose) | cmd_check(target, repo_root, exclude, verbose, extensions) | (+15 more)
 used_by: codedna_tool/audit.py → _auto_detect_extensions, _get_extension, _normalize_extensions, _parse_existing_docstring, _parse_lang_header, _read_codedna_excludes, build_used_by, collect_files, scan_file, scan_file_lang
          codedna_tool/context.py → _get_extension, scan_file, scan_file_lang
+         codedna_tool/scan.py → _get_extension
          codedna_tool/wiki.py → _DEFAULT_SKIP_DIRS, _parse_existing_docstring, _parse_lang_header
          tests/test_audit.py → run
          tests/test_cli.py → FileInfo, FuncInfo, LLM, _DEFAULT_SKIP_DIRS, _MANIFEST_SKIP, _TOOL_FILES, _detect_ai_tools, _detect_project_meta, _extract_funcs, _parse_exclude_field, _write_codedna, build_module_docstring, inject_function_rules
@@ -23,11 +24,11 @@ _parse_lang_header accepts BOTH single-line (// #) AND docblock (/** * */) heade
 LiteLLM and provider SDKs must be imported only when LLM() is instantiated.
 NEVER print `pip install codedna`: that PyPI name belongs to an unrelated project — use the git URL.
 Installed hooks must degrade to a no-op when the codedna CLI is not on PATH — never block an edit.
-agent:   gpt-5 | openai | 2026-08-27 | s_20260827_header_parser | delegate all comment headers to the canonical parser and lazy-load LLM provider SDKs
-claude-opus | anthropic | 2026-09-03 | s_20260903_refresh_body | refresh preserves Python docstring prose body and parses the raw slice
+agent:   claude-opus | anthropic | 2026-09-03 | s_20260903_refresh_body | refresh preserves Python docstring prose body and parses the raw slice
 claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | wire verify --changed/--base/--review-rules; summary counts errors and warnings separately
 claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | add `context` command and make the installed Claude PreToolUse hook call `codedna context --hook`
 claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | installed pre-commit hook no longer suggests the unrelated PyPI package
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add scan command; init on one file or subdirectory builds used_by from the whole project
 AST for structure (exports, used_by, candidates). Python only.
 LLM only for semantic content (rules:, function Rules:).
 Language adapters for non-Python files (TypeScript, Go, …) via languages/ package.
@@ -1189,6 +1190,14 @@ def run_lang_files(
         adapter = get_adapter(_get_extension(path))
         if adapter is not None:
             lang_infos[str(path.relative_to(repo_root))] = scan_file_lang(path, repo_root, adapter)
+    if target.is_file() or target != repo_root:
+        # Callers outside the target count too; they are scanned, never annotated.
+        list_str_graph_exts = [e for e in _auto_detect_extensions(repo_root) if e != ".py"]
+        for path in collect_files(repo_root, exclude, extensions=list_str_graph_exts):
+            rel = str(path.relative_to(repo_root))
+            adapter = get_adapter(_get_extension(path))
+            if rel not in lang_infos and adapter is not None:
+                lang_infos[rel] = scan_file_lang(path, repo_root, adapter)
     ub_graph_lang = build_used_by(lang_infos)
 
     for path in lang_files:
@@ -1310,7 +1319,7 @@ def run(
     # we can find callers that live outside the target subdirectory.
     print("Pass 2/3  Building dependency graph...", flush=True)
     graph_infos: dict[str, FileInfo] = dict(infos)
-    if repo_root != effective_root:
+    if repo_root != effective_root or target.is_file():
         repo_files = collect_files(repo_root, exclude)
         target_paths = {info.path for info in infos.values()}
         for f in repo_files:
@@ -3520,6 +3529,22 @@ def main():
     impact_p.add_argument("--exclude", nargs="*", default=[])
     impact_p.add_argument("--json", action="store_true", help="Emit stable machine-readable JSON")
 
+    scan_p = subs.add_parser(
+        "scan", help="Show the most depended-on files that have no written rule (changes nothing)",
+        description=(
+            "First look at any repository, with or without CodeDNA. Ranks source files by how many\n"
+            "other files import them and lists those with no written rules:. Tests are excluded.\n"
+            "Read-only, no API key, no setup. Exit code is 0 whatever it finds: it is not a gate."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    scan_p.add_argument("path", type=Path, nargs="?", default=Path("."),
+                        help="Directory to scan (default: current directory)")
+    scan_p.add_argument("--top", type=int, default=10, metavar="N", help="Files to list (default: 10)")
+    scan_p.add_argument("--extensions", nargs="*", default=None, metavar="EXT")
+    scan_p.add_argument("--exclude", nargs="*", default=[])
+    scan_p.add_argument("--json", action="store_true", help="Emit stable machine-readable JSON")
+
     context_p = subs.add_parser(
         "context", help="Show the rules of a file and of every file it imports, before editing it",
         description=(
@@ -3569,6 +3594,17 @@ def main():
     args = p.parse_args()
 
     # ── dispatch ──────────────────────────────────────────────────────────────
+    if args.command == "scan":
+        from codedna_tool.scan import render_scan, scan_report
+
+        root = args.path.resolve()
+        if not root.exists():
+            print(f"Error: {root} does not exist", file=sys.stderr)
+            return 2
+        report = scan_report(root, args.extensions, list(args.exclude), args.top)
+        print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else render_scan(report))
+        return 0
+
     if args.command == "context":
         from codedna_tool.context import context_report, hook_payload, render_context
 
@@ -3839,6 +3875,11 @@ def main():
 
     force = getattr(args, "force", False)  # update never forces
     repo_root = args.repo_root.resolve() if args.repo_root else None
+    if repo_root is None and target.is_file():
+        # Rules: one file has callers all over the project — a parent-only graph writes a false
+        # `used_by: none`, which is worse than no header.
+        from codedna_tool.audit import _project_root
+        repo_root = _project_root(target)
     if not getattr(args, "extensions", None):
         exts = _auto_detect_extensions(target)
         print(f"Auto-detected: {', '.join(exts)}")

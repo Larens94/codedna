@@ -10,6 +10,7 @@ agent:   claude-sonnet-4-6 | anthropic | 2026-03-27 | s_20260327_002 | CodeDNA v
 claude-opus | anthropic | 2026-09-03 | s_20260903_nodenext | resolve NodeNext `./x.js` imports to x.ts/x.tsx so used_by: is populated
 claude-opus-4-6 | anthropic | 2026-04-14 | s_20260414_002 | fixed _resolve_import: check is_file() not exists() to avoid resolving directories as files
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | add inject_function_rules() — JSDoc Rules: injection; handles existing doc block (append before */) and no-doc (new /** */ block)
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | fix `../` imports never matching a graph key (hono types.ts showed 5 of 48 importers)
 message:
 """
 
@@ -18,7 +19,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .base import LanguageAdapter, LangFileInfo, LangFuncInfo
+from .base import LanguageAdapter, LangFileInfo, LangFuncInfo, repo_relative
 
 # Patterns for exported symbols
 _EXPORT_PATTERNS = [
@@ -159,16 +160,10 @@ class TypeScriptAdapter(LanguageAdapter):
         for suffix in [".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.js"]:
             candidate = Path(str(base) + suffix)
             if candidate.is_file():
-                try:
-                    return str(candidate.relative_to(repo_root))
-                except ValueError:
-                    return None
+                return repo_relative(candidate, repo_root)
         # Exact match only if it's a file (not a directory)
         if base.is_file():
-            try:
-                return str(base.relative_to(repo_root))
-            except ValueError:
-                return None
+            return repo_relative(base, repo_root)
         # NodeNext: `./foo.js` written in source, `foo.ts` on disk.
         for emitted in (".js", ".jsx", ".mjs"):
             if import_path.endswith(emitted):

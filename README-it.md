@@ -130,6 +130,7 @@ codedna refresh .                              # aggiorna exports + used_by (zer
 | `codedna refresh <path>` | Ricalcola `exports:` + `used_by:` via AST/tree-sitter. Zero costo LLM. Preserva `rules:`/`agent:`. |
 | `codedna check <path>` | Report di copertura. Exit code 1 se incompleto — funziona in CI. |
 | `codedna verify <path>` | Rileva drift in `exports:` e `used_by:`. Read-only; `--json` per CI. `--changed` / `--base <ref>` riporta solo i file modificati rispetto a un ref git (output a misura di PR su monorepo grandi). `--review-rules` avvisa quando il codice di un file è cambiato dopo l'ultima modifica a `rules:`/`agent:` (git blame, non fa mai fallire la build). |
+| `codedna scan <path>` | Primo sguardo, su qualsiasi repository: classifica i file più importati che non hanno regole scritte. `--top N`, `--json`. Read-only, nessun setup. |
 | `codedna context <file>` | Prima di modificare: le `rules:` del file, le `rules:` di ogni file che importa e le `Rules:` di ogni simbolo importato, più i test collegati a quelle regole. Legge solo il file e i suoi import (sotto il secondo su qualsiasi repo). `--hook` lo passa all'hook pre-edit dell'agente. Read-only. |
 | `codedna impact <file-o-simbolo>` | Mostra regole e caller transitivi prima di modificare un contratto pubblico. |
 | `codedna doctor --path <root>` | Verifica manifesto, parser, hook, CI e configurazione locale. |

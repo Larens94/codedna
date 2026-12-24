@@ -13,6 +13,7 @@ NOT prev_named_sibling of the method node itself — _has_doc_block_above does N
 agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | initial tree-sitter Ruby adapter
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | GATE 3: add funcs (LangFuncInfo) extraction — params from method_parameters, Ruby # comment has_doc via body_statement sibling check
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_codeql | add comment to empty except ValueError (require_relative outside repo_root) — CodeQL #1687
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | fix `require_relative "../x"` losing its used_by edge
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from pathlib import Path
 from tree_sitter import Language
 import tree_sitter_ruby as ts_ruby
 
-from .base import LangFileInfo, LangFuncInfo
+from .base import LangFileInfo, LangFuncInfo, repo_relative
 from ._treesitter import TreeSitterAdapter
 from .ruby import RubyAdapter
 
@@ -205,13 +206,10 @@ class TreeSitterRubyAdapter(TreeSitterAdapter):
                                     pstr = _t(content)
                                     if fn.text == b"require_relative":
                                         candidate = path.parent / f"{pstr}.rb"
-                                        try:
-                                            rel_dep = str(candidate.relative_to(repo_root))
-                                            if rel_dep not in deps:
-                                                deps.append(rel_dep)
-                                        except ValueError:
-                                            # candidate outside repo_root — skip dep
-                                            pass
+                                        # None means outside repo_root — skip dep
+                                        rel_dep = repo_relative(candidate, repo_root)
+                                        if rel_dep and rel_dep not in deps:
+                                            deps.append(rel_dep)
                                     else:
                                         if pstr not in deps:
                                             deps.append(pstr)

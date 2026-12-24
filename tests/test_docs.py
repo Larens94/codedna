@@ -1,11 +1,12 @@
 """test_docs.py — Guards public documentation against stale product claims.
 
-exports: ROOT | test_public_docs_share_canonical_product_facts() | test_agent_templates_use_current_workflow() | test_key_markdown_local_links_resolve()
+exports: ROOT | test_public_docs_share_canonical_product_facts() | test_agent_templates_use_current_workflow() | test_key_markdown_local_links_resolve() | test_challenge_board_never_ships_fictional_submissions()
 used_by: none
 related: tests/test_cli.py — validates the commands documented here
 rules:   exported module constants must be listed; keep assertions limited to stable product contracts, not editorial wording
 agent:   gpt-5 | openai | 2026-08-21 | s_20260821_docs_consistency | added documentation drift guards
 gpt-5 | openai | 2026-08-21 | s_20260821_axl | update public language contracts for experimental native AXL support
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | forbid fictional rows on the public challenge board
 message: "update these contracts only when language counts, protocol version, or canonical commands intentionally change"
 """
 
@@ -86,3 +87,11 @@ def test_key_markdown_local_links_resolve() -> None:
             local_target = target.split("#", 1)[0]
             if local_target:
                 assert (path.parent / local_target).exists(), f"{relative_path}: missing {target}"
+
+
+def test_challenge_board_never_ships_fictional_submissions():
+    import json
+    root = Path(__file__).resolve().parents[1]
+    board = json.loads((root / "docs" / "challenge-board.json").read_text(encoding="utf-8"))
+    assert "demo" not in board
+    assert not [row["handle"] for row in board["submissions"] if row.get("demo")]

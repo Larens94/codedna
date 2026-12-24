@@ -1,7 +1,7 @@
 // format.ts — format module.
 //
 // exports: formatCurrency | formatDate | truncate | formatUserLabel
-// used_by: none
+// used_by: examples/typescript-api/src/services/revenue.ts
 // rules:   none
 // agent:   claude-haiku-4-5-20251001 | unknown | 2026-03-27 | unknown | initial CodeDNA annotation pass
 

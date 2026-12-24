@@ -1,10 +1,12 @@
 """audit.py — Verify CodeDNA drift, impact, and installation health without writes.
 
 exports: class AuditIssue | changed_files(project_root, base) | _FIELD_LINE | _REVIEW_FIELDS | _HEADER_SCAN_LINES | rules_review(project_root, rel) | verify_repository(root, extensions, exclude, changed_base, review_rules) | impact_report(root, query, extensions, exclude) | doctor_report(root)
-used_by: codedna_tool/cli.py → doctor_report, impact_report, verify_repository
+used_by: codedna_tool/cli.py → _project_root, doctor_report, impact_report, verify_repository
          codedna_tool/context.py → _declared_fields, _project_root, _value
+         codedna_tool/scan.py → _declared_fields, _project_root, _scan_repository, _value
          tests/test_audit.py → doctor_report, impact_report, verify_repository
          tests/test_context.py → verify_repository
+         tests/test_scan.py → verify_repository
 related: codedna_tool/cli.py — owns structural scanners and adapter registry
 codedna_tool/context.py — owns ↳ rule→test link parsing; import it lazily (it imports this module)
 rules:   Audit commands are strictly read-only and return structured data before rendering.

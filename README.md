@@ -59,6 +59,15 @@ Prize unlocks at **≥5 valid submissions**. Duration: **1 month**.
 
 ## Install
 
+### Try it first — changes nothing
+
+```bash
+pipx install git+https://github.com/Larens94/codedna.git   # requires Python 3.11+
+codedna scan .
+```
+
+`codedna scan` lists the files the rest of your project depends on most and that have no written rule. No setup, no API key, no file touched. Best on Python and on relative TypeScript/JavaScript and Ruby imports; Go packages, PHP namespaces and `require()` are often missed.
+
 ### Recommended setup — works with every agent
 
 Install the CLI once, then install the instructions and optional hooks for the tool used in this repository:
@@ -133,6 +142,7 @@ The no-LLM path requires no model API key. Languages are auto-detected: Python, 
 | `codedna refresh <path>` | Recalculate `exports:` + `used_by:` via AST/tree-sitter. Zero LLM cost. Preserves `rules:`/`agent:`. |
 | `codedna check <path>` | Coverage report. Exit code 1 if incomplete — works in CI. |
 | `codedna verify <path>` | Detect stale `exports:` and `used_by:` with evidence. Read-only; `--json` for CI. `--changed` / `--base <ref>` reports only files changed since a git ref (PR-sized output on large monorepos). `--review-rules` warns when a file's code changed after its `rules:`/`agent:` lines were last touched (git blame, never fails the build). |
+| `codedna scan <path>` | First look, on any repository: ranks the most imported files that have no written rule. `--top N`, `--json`. Read-only, needs no setup. |
 | `codedna context <file>` | Before editing: the file's own `rules:`, the `rules:` of every file it imports and the `Rules:` of each imported symbol, plus the tests linked to those rules. Scans only the file and its imports (sub-second on any repo). `--hook` feeds it to the agent's pre-edit hook. Read-only. |
 | `codedna impact <file-or-symbol>` | Show matching rules and transitive callers before editing. Read-only. |
 | `codedna doctor --path <root>` | Diagnose manifest, adapters, hooks, CI, and lock configuration. Read-only. |

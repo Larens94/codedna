@@ -265,12 +265,6 @@ body.challenge-page .nav-links .lang-toggle {
   }
 }
 
-.demo-banner {
-  margin: 0 0 1.5rem; padding: 0.85rem 1.1rem;
-  border: 1px dashed #d97706; background: #fff7ed; color: #9a3412;
-  border-radius: var(--radius); font-size: 0.875rem;
-}
-.demo-banner strong { color: #7c2d12; }
 .preview-card {
   border: 1px solid var(--gray-200); border-radius: var(--radius);
   padding: 1.5rem 1.35rem; background: var(--white);
@@ -320,10 +314,6 @@ body.challenge-page .nav-links .lang-toggle {
 </header>
 
 <section class="section" id="status">
-  <div class="demo-banner" id="demo-banner" hidden>
-    <strong data-i18n="demoTitle">Dati di esempio.</strong>
-    <span data-i18n="demoBody"> Righe fittizie per anteprima layout — verranno sostituite dalle submission reali al lancio.</span>
-  </div>
   <h2 data-i18n="statusTitle">Stato challenge</h2>
   <p class="section-lead" data-i18n="statusLead">Sorgente: <code class="mono">docs/challenge-board.json</code>. Pagina dedicata della classifica.</p>
   <div class="meta-strip">
@@ -405,8 +395,6 @@ const I18N = {
     h1:'Public<br><em>ranking</em>',
     lead:'Updated as valid metrics PRs arrive. Pass C/DNA, optional File-F1, judge. Enrollment = open the PR.',
     ctaChallenge:'How to enter →', ctaRules:'Rules (EN)', ctaRulesIt:'Regolamento (IT)',
-    demoTitle:'Sample data.',
-    demoBody:' Fictional rows for layout preview — replace with real submissions before launch.',
     statusTitle:'Challenge status',
     statusLead:'Source: docs/challenge-board.json. Dedicated ranking page.',
     metaPrize:'Prize', metaPrizeSub:'paid after review',
@@ -427,8 +415,6 @@ const I18N = {
     h1:'Classifica<br><em>pubblica</em>',
     lead:'Aggiornata quando arrivano PR metrics valide. Pass C/DNA, File-F1 opzionale, giudice. Iscrizione = apri la PR.',
     ctaChallenge:'Come partecipare →', ctaRules:'Rules (EN)', ctaRulesIt:'Regolamento (IT)',
-    demoTitle:'Dati di esempio.',
-    demoBody:' Righe fittizie per anteprima layout — verranno sostituite dalle submission reali al lancio.',
     statusTitle:'Stato challenge',
     statusLead:'Sorgente: docs/challenge-board.json. Pagina dedicata della classifica.',
     metaPrize:'Premio', metaPrizeSub:'pagato dopo review',
@@ -475,8 +461,6 @@ function favorsClass(v) {
 function renderBoard(data) {
   const dict = I18N[currentLang];
   const subs = Array.isArray(data.submissions) ? data.submissions : [];
-  const demoBanner = document.getElementById('demo-banner');
-  if (demoBanner) demoBanner.hidden = !data.demo;
   document.getElementById('meta-prize').textContent = '€' + (data.prize_eur ?? 200);
   document.getElementById('meta-subs').textContent = String(subs.length);
   document.getElementById('meta-status').textContent = data.status || '—';
@@ -511,9 +495,8 @@ function renderBoard(data) {
       ? `${f1c != null ? Number(f1c).toFixed(2) : '—'} / ${f1d != null ? Number(f1d).toFixed(2) : '—'}`
       : '—';
     const judge = s.judge_favors || '—';
-    const demo = s.demo ? ' <span class="pill">demo</span>' : '';
     return `<tr>
-      <td><strong>${escapeHtml(s.handle || '—')}</strong>${demo}</td>
+      <td><strong>${escapeHtml(s.handle || '—')}</strong></td>
       <td>${langs}<div style="margin-top:4px">${fws || '<span class="pill">—</span>'}</div></td>
       <td><span class="pill">${escapeHtml(s.size_band || '—')}</span></td>
       <td class="mono">${s.approx_source_files != null ? escapeHtml(String(s.approx_source_files)) : '—'}</td>
