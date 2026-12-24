@@ -7,6 +7,7 @@ used_by: codedna_tool/cli.py → _project_root, doctor_report, impact_report, ve
          codedna_tool/scan.py → _declared_fields, _project_root, _scan_repository, _value
          tests/test_audit.py → doctor_report, impact_report, verify_repository
          tests/test_context.py → verify_repository
+         tests/test_hooks.py → doctor_report
          tests/test_linker.py → _scan_repository, verify_repository
          tests/test_scan.py → verify_repository
 related: codedna_tool/cli.py — owns structural scanners and adapter registry
@@ -20,8 +21,7 @@ rules_review is a git-blame REVIEW SIGNAL (body newer than rules:/agent: lines) 
 severity "warning" and must never be worded as "the rule is false".
 --changed narrows what is REPORTED, not what is scanned: the import graph still needs every file.
 Git is optional: outside a work tree emit one git_unavailable warning, never raise.
-agent:   gpt-5 | openai | 2026-08-21 | s_20260821_axl | verify native AXL frames before comment-header fallback
-claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | add changed-file scoping and git-blame rules review signal to verify
+agent:   claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | add changed-file scoping and git-blame rules review signal to verify
 claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | verify reports rule_test_missing for ↳ links whose test file or test name no longer exists
 claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | fix verify crash on module-level with and false export_drift right after init
 message: "Semantic rule truth is intentionally out of scope until evidence/schema exists."
@@ -29,6 +29,7 @@ message: "@prev: still out of scope — rules_review only proves the body change
 message: "block-comment template headers ({{!-- --}}, {{-- --}}) are written by init but not parsed by verify: false missing_header on Laravel and Express"
 message: "--changed still pays a full scan; a persisted per-file scan cache is the next step for million-line repos."
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read capped used_by and BOM files; suffix resolution now lives in cli.build_used_by
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_features | doctor reports which agents have a CodeDNA hook
 """
 
 from __future__ import annotations
@@ -588,6 +589,12 @@ def doctor_report(root: Path) -> dict[str, Any]:
     hook = root / ".git" / "hooks" / "pre-commit"
     add("ok" if hook.exists() else "warning", "pre_commit_hook",
         str(hook) if hook.exists() else "optional pre-commit hook is not installed")
+    from codedna_tool.hooks import installed_hooks
+
+    agents = installed_hooks(root)
+    add("ok" if agents else "warning", "agent_hooks",
+        "rules are shown to: " + ", ".join(agents) if agents
+        else "no agent hook here; run `codedna install` so agents see the rules while they work")
     workflow = root / ".github" / "workflows" / "ci.yml"
     add("ok" if workflow.exists() else "warning", "ci",
         str(workflow) if workflow.exists() else "no .github/workflows/ci.yml found")

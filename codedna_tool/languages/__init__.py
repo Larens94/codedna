@@ -4,6 +4,7 @@ exports: SUPPORTED_EXTENSIONS | get_adapter(extension)
 used_by: codedna_tool/audit.py → SUPPORTED_EXTENSIONS, get_adapter
          codedna_tool/cli.py → SUPPORTED_EXTENSIONS, get_adapter
          codedna_tool/context.py → get_adapter
+         codedna_tool/hooks.py → SUPPORTED_EXTENSIONS
          codedna_tool/wiki.py → get_adapter
          tests/test_integration_langs.py → get_adapter
          tests/test_issues_4_6_7.py → SUPPORTED_EXTENSIONS, get_adapter

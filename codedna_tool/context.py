@@ -1,9 +1,9 @@
 """context.py — Pre-edit context pack: rules of imported files and rule→test links.
 
-exports: RULE_TEST_MARK | _LINK_LINE | _RULES_START | _MODULE_RULE_LINES | _HOOK_CHAR_LIMIT | _HOOK_MODULE_RULE_LINES | _HOOK_SYMBOL_RULE_LINES | rule_test_links(text) | python_docstring_links(source) | check_rule_test_link(project_root, link) | context_report(root, target) | render_context(report, limit, module_cap, symbol_cap) | hook_payload(root, event)
+exports: RULE_TEST_MARK | _LINK_LINE | _RULES_START | _MODULE_RULE_LINES | _HOOK_CHAR_LIMIT | _HOOK_MODULE_RULE_LINES | _HOOK_SYMBOL_RULE_LINES | _RELATED_LINES | _MESSAGE_LINES | rule_test_links(text) | python_docstring_links(source) | check_rule_test_link(project_root, link) | context_report(root, target) | render_context(report, limit, module_cap, symbol_cap) | hook_payload(root, event)
 used_by: codedna_tool/audit.py → check_rule_test_link, python_docstring_links, rule_test_links
          codedna_tool/cli.py → context_report, hook_payload, render_context
-         codedna_tool/hooks.py → hook_payload
+         codedna_tool/hooks.py → _header_rules, hook_payload
          tests/test_context.py → check_rule_test_link, context_report, hook_payload, render_context, rule_test_links
 related: codedna_tool/audit.py — impact_report walks used_by (who calls me); this walks deps (whom I call)
 rules:   Strictly read-only. For Python, TS/JS and Ruby requires only the target and its direct imports are
@@ -18,6 +18,7 @@ A test name cannot contain spaces: the link ends at the first whitespace.
 agent:   claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | add context pack for imported-file rules and verifiable rule→test links
 message: "non-Python deps resolve from the nearest package root found by walking up from the file; unverified on deep polyglot monorepos"
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | reset the linker index; dependencies now include same-package references
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_features | context also returns related, wiki, open messages and whether the file has a header
 """
 
 from __future__ import annotations
@@ -34,6 +35,8 @@ _MODULE_RULE_LINES = 12
 _HOOK_CHAR_LIMIT = 2500
 _HOOK_MODULE_RULE_LINES = 4
 _HOOK_SYMBOL_RULE_LINES = 4
+_RELATED_LINES = 5
+_MESSAGE_LINES = 3
 
 
 def rule_test_links(text: str) -> list[str]:
@@ -166,6 +169,12 @@ def _header_rules(path: Path, project_root: Path) -> Optional[str]:
     return _value(fields, "rules") if fields else None
 
 
+def _notes(fields: dict[str, str], name: str) -> list[str]:
+    """Return the entries of one header field, one item per line, without the field name."""
+    lines = [re.sub(rf"^\s*{name}:\s*", "", line).strip() for line in fields.get(name, "").splitlines()]
+    return [line for line in lines if line and line.lower() != "none"]
+
+
 def context_report(root: Path, target: Path) -> dict[str, Any]:
     """Return what an agent must know before editing `target`: own rules + rules of its imports.
 
@@ -173,8 +182,8 @@ def context_report(root: Path, target: Path) -> dict[str, Any]:
              A dependency without a CodeDNA header is listed under `unannotated`, never dropped
              silently, so the agent knows that file's constraints are unknown.
     """
-    from codedna_tool.audit import _project_root
-
+    from codedna_tool.audit import _declared_fields, _project_root
+    from codedna_tool.cli import _get_extension
     from codedna_tool.languages.linker import reset_index
 
     reset_index()
@@ -183,6 +192,7 @@ def context_report(root: Path, target: Path) -> dict[str, Any]:
     report: dict[str, Any] = {
         "command": "context", "root": str(project_root), "file": str(target),
         "rules": "", "tests": [], "imports": [], "unannotated": [], "ok": False,
+        "header": False, "related": [], "wiki": "", "messages": [],
     }
     if not target.is_file() or (project_root != target.parent and project_root not in target.parents):
         return report
@@ -191,8 +201,14 @@ def context_report(root: Path, target: Path) -> dict[str, Any]:
     if info is None or not info.parseable:
         return report
     report["ok"] = True
-    str_rules_own = _header_rules(target, project_root) or ""
+    str_rules_own = _header_rules(target, project_root)
+    report["header"] = str_rules_own is not None
+    str_rules_own = str_rules_own or ""
     report["rules"] = str_rules_own
+    dict_fields = _declared_fields(info, _get_extension(target)) if report["header"] else {}
+    report["related"] = _notes(dict_fields, "related")
+    report["wiki"] = " ".join(_notes(dict_fields, "wiki"))
+    report["messages"] = [m.strip("\"' ") for m in _notes(dict_fields, "message") if m.strip("\"' ")]
     if target.suffix == ".py":
         report["tests"] = python_docstring_links(target.read_text(encoding="utf-8", errors="replace"))
     else:
@@ -247,6 +263,11 @@ def render_context(report: dict[str, Any], limit: Optional[int] = None,
     if report["rules"].strip().lower() not in {"", "none"}:
         out.append("RULES (this file)")
         out += ["  " + line for line in _indent(report["rules"])]
+    if report["wiki"]:
+        out.append(f"READ FIRST {report['wiki']} — notes a previous agent left for this file")
+    if report["related"]:
+        out.append("SAME LOGIC IN (no import, keep them consistent)")
+        out += ["  " + line for line in report["related"][:_RELATED_LINES]]
     for item in report["imports"]:
         via = f" — you import: {', '.join(item['symbols'])}" if item["symbols"] else ""
         out.append(f"IMPORTS {item['path']}{via}")
@@ -264,6 +285,9 @@ def render_context(report: dict[str, Any], limit: Optional[int] = None,
     if list_str_tests:
         out.append("TESTS that prove these rules — run after editing")
         out += ["  " + link for link in list_str_tests]
+    if report["messages"]:
+        out.append("OPEN NOTES from previous agents — confirm into rules: or answer them")
+        out += ["  " + line for line in report["messages"][-_MESSAGE_LINES:]]
     if len(out) == 1:
         out.append("No rules on this file or its direct imports.")
     text = "\n".join(out)
@@ -289,7 +313,8 @@ def hook_payload(root: Path, event: dict[str, Any]) -> Optional[dict[str, Any]]:
         if not report["ok"]:
             return None
         bool_has_rules = report["rules"].strip().lower() not in {"", "none"}
-        if not (bool_has_rules or report["imports"] or report["tests"]):
+        if not (bool_has_rules or report["imports"] or report["tests"] or report["related"]
+                or report["wiki"] or report["messages"]):
             return None
         return {"hookSpecificOutput": {
             "hookEventName": event.get("hook_event_name") or "PreToolUse",

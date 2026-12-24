@@ -30,14 +30,6 @@ packages:
 cross_cutting_patterns: {}
 
 agent_sessions:
-  - agent: "claude-fable-5-2"
-    provider: "anthropic"
-    date: "2026-12-22"
-    session_id: "s_20261222_context"
-    task: "Add codedna context and rule-to-test links"
-    changed: ["codedna_tool/context.py","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/languages/__init__.py","codedna-plugin/scripts/pre-edit-check.sh","tests/test_context.py","README.md","README-it.md","CLAUDE.md","AGENTS.md","CHANGELOG.md"]
-    visited: [".codedna","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/context.py","codedna-plugin/hooks/hooks.json","codedna-plugin/scripts/pre-edit-check.sh","tools/claude_hook_codedna.sh","tests/test_audit.py","examples/php-laravel/app/Models/Order.php"]
-    message: "codedna context prints rules of a file's direct imports (plus Rules: of imported Python symbols) and has a --hook mode used by the Claude install hook and plugin. Rules can link a proving test with a ↳ line; verify reports rule_test_missing. Fixed refresh dropping repeated message: lines. Open: integrations/install.sh and Cursor/Copilot/Cline hooks still use the old reminder; refresh still flattens continuation indentation; ↳ test names cannot contain spaces."
   - agent: "claude-opus-5-6"
     provider: "anthropic"
     date: "2026-12-22"
@@ -70,3 +62,11 @@ agent_sessions:
     changed: ["CHANGELOG.md","README-it.md","README.md","codedna-plugin/hooks/hooks.json","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/context.py","codedna_tool/manifest_store.py","codedna_tool/scan.py","integrations/README.md","integrations/install.sh","codedna_tool/hooks.py","tests/test_hooks.py"]
     visited: ["codedna_tool/context.py","codedna_tool/cli.py","integrations/install.sh"]
     message: "hooks.py replaces downloaded scripts. Live-tested only in Claude Code; Cursor payload keys come from search results of its docs. Old integrations/*-hooks folders are unused and can be removed by the owner."
+  - agent: "claude-opus-5-6"
+    provider: "anthropic"
+    date: "2026-12-24"
+    session_id: "s_20261224_features"
+    task: "Make every CodeDNA feature reach agents after install"
+    changed: ["CHANGELOG.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/context.py","codedna_tool/hooks.py","codedna_tool/languages/__init__.py","tests/test_hooks.py"]
+    visited: ["codedna_tool/cli.py","codedna_tool/context.py","codedna_tool/audit.py","codedna_tool/hooks.py"]
+    message: "Live Claude Code sessions showed the commit check gave a wrong reason and sessions were never recorded; both fixed, then 3 of 3 runs completed the whole protocol."

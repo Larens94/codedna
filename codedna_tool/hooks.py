@@ -1,8 +1,9 @@
 """hooks.py — Connect AI agents to CodeDNA: hook events, hook configs, instruction block.
 
-exports: _TIMEOUT_SECONDS | _MAX_FILES | _PATH_KEYS | _PATCH_FILE | _BLOCK_START | _BLOCK_END | INSTRUCTION_BLOCK | hook_response(agent, event, fallback_root) | HOOK_AGENTS | _CLINE_SCRIPT | _OPENCODE_PLUGIN | install_hooks(root, agent) | detect_running_agent(environ) | add_instruction_block(path)
-used_by: codedna_tool/cli.py → HOOK_AGENTS, add_instruction_block, detect_running_agent, hook_response, install_hooks
-         tests/test_hooks.py → HOOK_AGENTS, add_instruction_block, detect_running_agent, hook_response, install_hooks
+exports: _TIMEOUT_SECONDS | _MAX_FILES | _PATH_KEYS | _PATCH_FILE | _BLOCK_START | _BLOCK_END | INSTRUCTION_BLOCK | _MODE_TEXT | _EDIT_TOOLS | installed_hooks(root) | hook_response(agent, event, fallback_root) | HOOK_AGENTS | _CLINE_SCRIPT | _OPENCODE_PLUGIN | install_hooks(root, agent) | detect_running_agent(environ) | add_instruction_block(path)
+used_by: codedna_tool/audit.py → installed_hooks
+         codedna_tool/cli.py → HOOK_AGENTS, add_instruction_block, detect_running_agent, hook_response, install_hooks
+         tests/test_hooks.py → HOOK_AGENTS, INSTRUCTION_BLOCK, _session_text, add_instruction_block, detect_running_agent, hook_response, install_hooks
 related: codedna_tool/context.py — builds the rules text delivered by these hooks
 rules:   A hook MUST never fail, block or delay an agent for long: any problem means "print nothing, exit 0".
 ↳ tests/test_hooks.py::test_hook_command_never_fails
@@ -36,7 +37,8 @@ INSTRUCTION_BLOCK = f"""{_BLOCK_START}
 ## CodeDNA
 
 Source files in this repository carry a header with `exports:`, `used_by:`, `rules:` and `agent:`.
-It holds what the code alone does not say. Follow it on every edit.
+It holds what the code alone does not say. Optional fields: `related:` (files with the same logic that
+do not import each other), `wiki:` (a page to read before editing), `message:` (open notes between agents).
 
 1. Before editing a file, run `codedna context <file>` (a hook may already have shown you its output).
    It prints the rules of that file and of the files it imports. Treat `rules:` as hard constraints.
@@ -44,18 +46,34 @@ It holds what the code alone does not say. Follow it on every edit.
 3. File without a header: run `codedna init <file> --no-llm`. Then replace `rules: none` with a real
    constraint, only if you verified one in the code. Never invent a rule.
 4. When you find a constraint or fix a bug, add it to `rules:`: what must or must not be done, and why.
+   A constraint on one function goes in its docstring as `Rules: ...`.
    If a test proves it, add `↳ path/to/test.py::test_name` on the next line.
 5. After editing, append one line under `agent:` (keep the last 5):
    `<model> | <provider> | <YYYY-MM-DD> | <session_id> | <what you did and noticed>`
    Not sure yet? Put the open question under it as `message: "..."` for the next agent.
+   Same logic in a file that is not imported? List it: `related: path/to/file.py — what they share`.
 6. Before finishing, run `codedna refresh .` and then `codedna verify . --changed`.
 7. Close the session with `codedna session append --agent <model> --provider <provider> --session-id <id>
-   --task "<task>" --changed <files> --message "<what the next agent should know>"`, and add the trailers
+   --task "<task>" --changed <files> --message "<what the next agent should know>"`, commit `.codedna` with your work, and add the trailers
    `AI-Agent:`, `AI-Provider:`, `AI-Session:`, `AI-Visited:` and `AI-Message:` to your commits.
+
+Also available: `codedna scan .` (most imported files with no written rule), `codedna check .` (coverage),
+`codedna manifest . --no-llm` (package map in `.codedna`), `codedna wiki sync .` (one-page project overview),
+`codedna doctor` (is the setup complete). `mode:` in `.codedna` sets the depth: `human` leaves out
+`message:`; `semi` is the default; `agent` also names data variables `<type>_<shape>_<domain>_<origin>`.
+Ask the user before `codedna init .` or `codedna mode <value>`: they affect the whole project.
 
 Full protocol: https://github.com/Larens94/codedna
 {_BLOCK_END}
 """
+
+
+_MODE_TEXT = {
+    "human": "leave message: out",
+    "semi": "use message: for open questions",
+    "agent": "use message: for open questions and name data variables <type>_<shape>_<domain>_<origin>",
+}
+_EDIT_TOOLS = {"edit", "write", "multiedit", "apply_patch", "write_to_file", "replace_in_file"}
 
 
 # ── Events ───────────────────────────────────────────────────────────────────
@@ -90,6 +108,38 @@ def _edited_files(arguments: Any) -> list[str]:
     return []
 
 
+def _needs_header(root: Path, file: str) -> bool:
+    """True for a supported source file without a CodeDNA header, new files included."""
+    from codedna_tool.cli import _DEFAULT_SKIP_DIRS, _get_extension
+    from codedna_tool.context import _header_rules
+    from codedna_tool.languages import SUPPORTED_EXTENSIONS
+
+    path = (root / file).resolve()
+    if _get_extension(path) not in {".py", *SUPPORTED_EXTENSIONS} or root.resolve() not in path.parents:
+        return False
+    if _DEFAULT_SKIP_DIRS & set(path.relative_to(root.resolve()).parts):
+        return False
+    return not path.exists() or _header_rules(path, root.resolve()) is None
+
+
+def installed_hooks(root: Path) -> list[str]:
+    """List the agents whose CodeDNA hook is present in this project."""
+    files = {agent: _config(agent)[0] for agent in HOOK_AGENTS if agent not in {"cline", "opencode"}}
+    files |= {"cline": ".clinerules/hooks/PreToolUse", "opencode": ".opencode/plugins/codedna.js"}
+    found = []
+    for agent, rel in files.items():
+        candidates = [rel, ".claude/settings.json"] if agent == "claude" else [rel]
+        for candidate in candidates:
+            try:
+                text = (root / candidate).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if f"codedna hook {agent}" in text:
+                found.append(agent)
+                break
+    return found
+
+
 def _session_text(root: Path) -> str:
     text = (
         "[CodeDNA] Source files here carry a header: exports, used_by, rules, agent. "
@@ -98,14 +148,24 @@ def _session_text(root: Path) -> str:
         "Before changing a public name: `codedna impact <file>`. "
         "No header yet: `codedna init <file> --no-llm`, then write only rules you verified. "
         "Found a constraint: add it to rules:. After editing: append an agent: line. "
-        "Before finishing: `codedna refresh .` then `codedna verify . --changed`."
+        "Before finishing: `codedna refresh .`, `codedna verify . --changed`, then record the session with "
+        "`codedna session append` and commit .codedna with your work."
     )
     try:
         manifest = (root / ".codedna").read_text(encoding="utf-8", errors="replace")
     except OSError:
         return text
     project = re.search(r"^project:\s*(.+)$", manifest, re.MULTILINE)
-    return text + (f" Project: {project.group(1).strip()}; recent sessions are in .codedna." if project else "")
+    if project:
+        text += f" Project: {project.group(1).strip()}; recent sessions are in .codedna."
+    mode = re.search(r"^mode:\s*(\w+)", manifest, re.MULTILINE)
+    if mode and mode.group(1) in _MODE_TEXT:
+        text += f" Mode {mode.group(1)}: {_MODE_TEXT[mode.group(1)]}."
+    if re.search(r"^packages:\s*\{\}\s*$", manifest, re.MULTILINE):
+        text += " No package map yet: `codedna manifest . --no-llm` writes one."
+    if (root / "docs/codedna-wiki.md").is_file():
+        text += " Project overview: docs/codedna-wiki.md."
+    return text
 
 
 def _wrap(agent: str, event_name: str, text: str) -> dict[str, Any]:
@@ -145,6 +205,10 @@ def hook_response(agent: str, event: Mapping[str, Any], fallback_root: Path) -> 
             payload = hook_payload(root, {"tool_input": {"file_path": file}})
             if payload:
                 texts.append(payload["hookSpecificOutput"]["additionalContext"])
+            if tool.lower() in _EDIT_TOOLS and _needs_header(root, file):
+                rel = (root / file).resolve().relative_to(root.resolve()).as_posix()
+                texts.append(f"[CodeDNA] {rel} has no header. After this edit: `codedna init {rel} --no-llm`, "
+                             "then replace `rules: none` if you verified a constraint.")
         return _wrap(agent, name or "PreToolUse", "\n\n".join(texts)) if texts else None
     except Exception:
         return None

@@ -4,12 +4,14 @@
 exports: HAS_LITELLM | HAS_ANTHROPIC | class FuncInfo | class FileInfo | scan_file(path, repo_root) | scan_file_lang(path, repo_root, adapter) | build_used_by(infos) | build_ast_skeleton(source, rel) | class LLM | _EXPORTS_CAP | _USED_BY_CAP | _CODEDNA_FIELD_RE | build_module_docstring(info, ub, rules, model_id) | inject_module_docstring(source, docstring) | inject_function_rules(source, func, rules_text) | _DEFAULT_SKIP_DIRS | collect_files(target, exclude, extensions) | run_lang_files(target, extensions, repo_root, exclude, model, dry_run, force, no_llm, verbose, api_key) | run(target, levels, model, dry_run, exclude, force, no_llm, only_public, verbose, api_key, repo_root, extensions) | cmd_refresh(target, repo_root, exclude, dry_run, verbose) | (+15 more)
 used_by: codedna_tool/audit.py → _auto_detect_extensions, _get_extension, _normalize_extensions, _parse_existing_docstring, _parse_lang_header, _read_codedna_excludes, build_used_by, collect_files, scan_file, scan_file_lang
          codedna_tool/context.py → _get_extension, scan_file, scan_file_lang
+         codedna_tool/hooks.py → _DEFAULT_SKIP_DIRS, _get_extension
          codedna_tool/languages/linker.py → _DEFAULT_SKIP_DIRS
          codedna_tool/scan.py → _get_extension
          codedna_tool/wiki.py → _DEFAULT_SKIP_DIRS, _parse_existing_docstring, _parse_lang_header
          tests/test_audit.py → run
          tests/test_cli.py → FileInfo, FuncInfo, LLM, _DEFAULT_SKIP_DIRS, _MANIFEST_SKIP, _TOOL_FILES, _detect_ai_tools, _detect_project_meta, _extract_funcs, _parse_exclude_field, _write_codedna, build_module_docstring, inject_function_rules
          tests/test_context.py → cmd_refresh
+         tests/test_hooks.py → cmd_install
          tests/test_issues_4_6_7.py → _TOOL_FILES, _detect_ai_tools
          tests/test_language_adapters.py → collect_files
          tests/test_linker.py → _USED_BY_CAP, _fmt_used_by, cmd_refresh, run_lang_files
@@ -26,11 +28,11 @@ _parse_lang_header accepts BOTH single-line (// #) AND docblock (/** * */) heade
 LiteLLM and provider SDKs must be imported only when LLM() is instantiated.
 NEVER print `pip install codedna`: that PyPI name belongs to an unrelated project — use the git URL.
 Installed hooks must degrade to a no-op when the codedna CLI is not on PATH — never block an edit.
-agent:   claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | add `context` command and make the installed Claude PreToolUse hook call `codedna context --hook`
-claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | installed pre-commit hook no longer suggests the unrelated PyPI package
+agent:   claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | installed pre-commit hook no longer suggests the unrelated PyPI package
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add scan command; init on one file or subdirectory builds used_by from the whole project
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | byte-safe _write_source, used_by capped at 20, source-root suffix resolution shared in build_used_by
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_install | install works offline through hooks.py (script downloads removed); add `hook` command and gemini
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_features | commit check blocks only on missing headers, updates older copies; install ignores the lock file
 AST for structure (exports, used_by, candidates). Python only.
 LLM only for semantic content (rules:, function Rules:).
 Language adapters for non-Python files (TypeScript, Go, …) via languages/ package.
@@ -1997,7 +1999,12 @@ def cmd_check(target: Path, repo_root: Optional[Path], exclude: list[str], verbo
         and (annotated_l2 == total - unparseable)
         and not lang_missing
     )
-    print("OK — fully annotated" if ok else "INCOMPLETE — run `codedna init` to annotate missing files")
+    if ok:
+        print("OK — fully annotated")
+    elif missing_l1 or lang_missing:
+        print("INCOMPLETE — run `codedna init` to annotate missing files")
+    else:
+        print("INCOMPLETE — headers are present; some public functions have no Rules: line (list them with -v)")
     if lang_missing and not py_files:
         return 0 if not lang_missing else 1
     return 0 if ok else 1
@@ -2178,27 +2185,32 @@ for FILE in $STAGED; do
     FULL="$REPO_ROOT/$FILE"
     [[ -f "$FULL" ]] || continue
 
-    OUTPUT=$("$CODEDNA" check "$FULL" $ARGS 2>&1) || true
+    OUTPUT=$("$CODEDNA" check "$FULL" -v $ARGS 2>&1) || true
 
-    if echo "$OUTPUT" | grep -q "INCOMPLETE"; then
+    # Only a missing header blocks: `codedna init --no-llm` can always add it. Function rules
+    # must come from someone who verified them, so asking for them here would invite inventions.
+    if echo "$OUTPUT" | grep -qE "^Missing (non-Python )?L1:"; then
         ERRORS=$((ERRORS + 1))
         echo ""
-        echo "FAIL  $FILE"
-        echo "      Missing CodeDNA v0.9 header"
+        echo "FAIL  $FILE has no CodeDNA header"
+        echo "      Fix: codedna init $FILE --no-llm && git add $FILE"
+    elif echo "$OUTPUT" | grep -q "^Missing L2"; then
+        echo "NOTE  no Rules: line in the docstring of $(echo "$OUTPUT" | sed -n '/^Missing L2/{n;s/^ *//;p;}')"
+        echo "      Add one where a caller must know a constraint. This does not block the commit."
     fi
 done
 
 echo ""
 if [[ $ERRORS -gt 0 ]]; then
-    echo "Commit blocked: $ERRORS file(s) missing CodeDNA v0.9 annotations."
-    echo ""
-    echo "Quick fix:  codedna init <path> --no-llm    (structural only, instant)"
-    echo "Full fix:   codedna init <path>              (with AI-generated rules:)"
-    echo "Skip once:  git commit --no-verify"
+    echo "Commit blocked: $ERRORS file(s) without a CodeDNA header."
     exit 1
 fi
 
-echo "All staged files pass CodeDNA v0.9 validation."
+echo "All staged files have a CodeDNA header."
+if [[ -f "$REPO_ROOT/.codedna" ]] && git ls-files --error-unmatch "$REPO_ROOT/.codedna" >/dev/null 2>&1 \
+        && git diff --quiet HEAD -- "$REPO_ROOT/.codedna" 2>/dev/null; then
+    echo "NOTE  AI agents: this session is not in .codedna yet. Record it with: codedna session append --help"
+fi
 exit 0
 '''
 
@@ -2293,8 +2305,17 @@ def cmd_install(repo_root: Path, tools: list[str], skip_hook: bool = False,
 
             if path_hook.exists():
                 str_existing_content = path_hook.read_text(encoding="utf-8", errors="replace")
-                if "CodeDNA" in str_existing_content:
+                if str_existing_content == _PRE_COMMIT_HOOK:
                     print("  SKIP  pre-commit hook (CodeDNA hook already installed)")
+                elif "# Installed by: codedna install" in str_existing_content:
+                    # Rules: the old copy may hold lines the user added — keep it beside the new one.
+                    atomic_write_text(path_hooks_dir / "pre-commit.codedna-old", str_existing_content)
+                    atomic_write_text(path_hook, _PRE_COMMIT_HOOK)
+                    path_hook.chmod(path_hook.stat().st_mode | stat.S_IEXEC)
+                    print("  OK    pre-commit hook updated (previous version: .git/hooks/pre-commit.codedna-old)")
+                    int_count_installed += 1
+                elif "CodeDNA" in str_existing_content:
+                    print("  SKIP  pre-commit hook (your own hook already mentions CodeDNA)")
                 else:
                     print("  SKIP  pre-commit hook (existing hook found — won't overwrite)")
                     print("        To add manually, append CodeDNA validation to your hook")
@@ -2415,6 +2436,15 @@ def cmd_install(repo_root: Path, tools: list[str], skip_hook: bool = False,
             lambda _content: _CODEDNA_TEMPLATE.format(project_name=str_project_name),
         )
         print(f"  OK    .codedna created (project: {str_project_name})")
+        int_count_installed += 1
+
+    # Rules: the session writer leaves a lock file behind; without this it ends up in commits.
+    path_ignore = repo_root / ".gitignore"
+    str_ignore = path_ignore.read_text(encoding="utf-8", errors="replace") if path_ignore.exists() else ""
+    if (repo_root / ".git").exists() and ".codedna.lock" not in str_ignore:
+        with path_ignore.open("a", encoding="utf-8") as file_ignore:
+            file_ignore.write(("\n" if str_ignore and not str_ignore.endswith("\n") else "") + ".codedna.lock\n")
+        print("  OK    .gitignore (.codedna.lock added)")
         int_count_installed += 1
 
     # Summary
