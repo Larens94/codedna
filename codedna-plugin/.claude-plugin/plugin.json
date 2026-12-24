@@ -1,6 +1,6 @@
 {
   "name": "codedna",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "CodeDNA v0.9 protocol — in-source AI context and inter-agent communication. Adds /codedna:init, /codedna:check, /codedna:manifest, /codedna:impact skills + automatic annotation enforcement on every file write across 9 languages + 7 template engines.",
   "author": {
     "name": "Fabrizio Corpora",
