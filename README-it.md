@@ -80,7 +80,9 @@ I tuoi testi e i tuoi hook restano: `codedna install` aggiunge solo un blocco de
 | **Cursor, Copilot, Gemini CLI, OpenCode** | `cursor` `copilot` `gemini` `opencode` | quando legge un file |
 | **Aider, Windsurf, Roo Code, Antigravity** | `aider` `windsurf` `roo` `agents` | solo istruzioni |
 
-Provato in una sessione reale: Claude Code. Per gli altri i formati seguono i pacchetti pubblicati (Cursor: la documentazione), ma non è stata fatta una sessione reale.
+Copilot, Cline e Gemini CLI eseguono gli hook solo nelle cartelle approvate: accetta quando lo chiedono.
+
+Come è stato provato: Claude Code in sessioni reali. Codex, Copilot CLI, Cline CLI, Gemini CLI e OpenCode avviando il programma vero con un modello locale simulato e controllando che la regola del file importato arrivasse al modello (in tutti e cinque sì, senza CodeDNA no). Cursor segue la sua documentazione e non è stato avviato.
 
 > **Claude Code:** dopo aver installato il plugin, avvia una nuova sessione o esegui `/clear`. I comandi `/codedna:*` appartengono al plugin Claude; tutti gli altri agenti usano i comandi CLI `codedna ...`.
 

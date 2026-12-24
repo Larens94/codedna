@@ -43,6 +43,7 @@ codedna install --tools cursor codex   # or name them
 2. Run `codedna context <file>`. If it prints no rules, none are written for that file or its imports.
 3. Check that `.codedna` exists in the project root. Without it the hooks stay silent.
 4. Codex: open `/hooks` and approve the CodeDNA entries.
+5. Copilot, Cline, Gemini CLI: the folder must be trusted. For Cline without a terminal set `CLINE_TRUST_WORKSPACE=1`.
 
 ## Older script-based hooks
 

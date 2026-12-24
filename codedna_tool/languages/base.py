@@ -1,7 +1,7 @@
 """base.py — Abstract base class for CodeDNA v0.9 language adapters.
 
 exports: repo_relative(candidate, repo_root) | parse_codedna_comment_header(source, comment_prefix) | _BLOCK_COMMENTS | parse_block_header(source, block) | refresh_block_header(source, block, exports, used_by) | class LangFuncInfo | class LangFileInfo | class LanguageAdapter
-used_by: codedna_tool/cli.py → parse_codedna_comment_header
+used_by: codedna_tool/cli.py → LangFileInfo, parse_codedna_comment_header
          codedna_tool/languages/__init__.py → LanguageAdapter
          codedna_tool/languages/_treesitter.py → LanguageAdapter
          codedna_tool/languages/_ts_csharp.py → LangFileInfo, LangFuncInfo

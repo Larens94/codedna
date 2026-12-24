@@ -13,10 +13,13 @@ User config is merged, never replaced; a file that is not plain JSON is left unt
 ↳ tests/test_hooks.py::test_install_merges_and_is_idempotent
 Gemini, Cursor and OpenCode cannot add context BEFORE an edit, so they are hooked on file READ:
 the agent reads a file before changing it, which still puts the rules in front of the edit.
+Copilot, Cline and Gemini run project hooks only in trusted folders; Cline sends lists as JSON text.
 Field names were taken from the packages of Codex 0.180, Copilot 1.0.129, Cline 3.0.77, Gemini CLI
 0.74.1 and OpenCode plugin 1.19.6; Cursor only from search results of its docs.
 agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_install | one hook command for seven agents, JSON merge installer, instruction block
 message: "no live session was run in Cursor, Codex, Copilot, Cline, Gemini or OpenCode: only their documented payload shapes are tested"
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | ran the real Codex, Copilot, Cline, Gemini and OpenCode programs against a scripted model; fixed Cline file lists
+message: "@prev: verified for all but Cursor, which could not be started here. OpenCode waits for its own npm install whenever a plugin folder exists (also with an empty plugin) if npm is unreachable"
 """
 
 from __future__ import annotations
@@ -73,7 +76,7 @@ _MODE_TEXT = {
     "semi": "use message: for open questions",
     "agent": "use message: for open questions and name data variables <type>_<shape>_<domain>_<origin>",
 }
-_EDIT_TOOLS = {"edit", "write", "multiedit", "apply_patch", "write_to_file", "replace_in_file"}
+_EDIT_TOOLS = {"edit", "write", "multiedit", "apply_patch", "write_to_file", "replace_in_file", "editor"}
 
 
 # ── Events ───────────────────────────────────────────────────────────────────
@@ -101,6 +104,16 @@ def _edited_files(arguments: Any) -> list[str]:
     for key in _PATH_KEYS:
         if isinstance(arguments.get(key), str) and arguments[key]:
             return [arguments[key]]
+    for key in ("files", "file_paths", "paths"):  # Cline reads several files in one call
+        value = arguments.get(key)
+        if isinstance(value, str) and value.startswith("["):  # ... and sends the list as JSON text
+            try:
+                value = json.loads(value)
+            except ValueError:
+                continue
+        if isinstance(value, list):
+            entries = [item.get("path") if isinstance(item, dict) else item for item in value]
+            return [item for item in entries if isinstance(item, str) and item]
     # Codex sends the whole patch as text; new files ("Add File") have no rules to show yet.
     for key in ("command", "input", "patch"):
         if isinstance(arguments.get(key), str):
@@ -373,6 +386,8 @@ def install_hooks(root: Path, agent: str) -> list[str]:
     lines = [f"  OK    {agent} hooks -> {rel}"]
     if agent == "codex":
         lines.append("        Codex asks you to approve new hooks: open /hooks once and trust them")
+    elif agent in {"copilot", "cline", "gemini"}:
+        lines.append(f"        {agent} runs project hooks only in folders you trust: accept when it asks")
     return lines
 
 

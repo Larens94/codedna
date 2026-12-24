@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """cli.py — CodeDNA v0.9 annotation tool: init, update, check, install.
 
-exports: HAS_LITELLM | HAS_ANTHROPIC | class FuncInfo | class FileInfo | scan_file(path, repo_root) | scan_file_lang(path, repo_root, adapter) | build_used_by(infos) | build_ast_skeleton(source, rel) | class LLM | _EXPORTS_CAP | _USED_BY_CAP | _CODEDNA_FIELD_RE | build_module_docstring(info, ub, rules, model_id) | inject_module_docstring(source, docstring) | inject_function_rules(source, func, rules_text) | _DEFAULT_SKIP_DIRS | collect_files(target, exclude, extensions) | run_lang_files(target, extensions, repo_root, exclude, model, dry_run, force, no_llm, verbose, api_key) | run(target, levels, model, dry_run, exclude, force, no_llm, only_public, verbose, api_key, repo_root, extensions) | cmd_refresh(target, repo_root, exclude, dry_run, verbose) | (+15 more)
-used_by: codedna_tool/audit.py → _auto_detect_extensions, _get_extension, _normalize_extensions, _parse_existing_docstring, _parse_lang_header, _read_codedna_excludes, build_used_by, collect_files, scan_file, scan_file_lang
+exports: HAS_LITELLM | HAS_ANTHROPIC | class FuncInfo | class FileInfo | scan_file(path, repo_root) | _PARALLEL_SCAN_FILES | scan_files(paths, repo_root) | scan_file_lang(path, repo_root, adapter, link) | build_used_by(infos) | build_ast_skeleton(source, rel) | class LLM | _EXPORTS_CAP | _USED_BY_CAP | _CODEDNA_FIELD_RE | build_module_docstring(info, ub, rules, model_id) | inject_module_docstring(source, docstring) | inject_function_rules(source, func, rules_text) | _DEFAULT_SKIP_DIRS | collect_files(target, exclude, extensions) | run_lang_files(target, extensions, repo_root, exclude, model, dry_run, force, no_llm, verbose, api_key) | (+17 more)
+used_by: codedna_tool/audit.py → _auto_detect_extensions, _get_extension, _normalize_extensions, _parse_existing_docstring, _parse_lang_header, _read_codedna_excludes, build_used_by, collect_files, scan_files
          codedna_tool/context.py → _get_extension, scan_file, scan_file_lang
          codedna_tool/hooks.py → _DEFAULT_SKIP_DIRS, _get_extension
          codedna_tool/languages/linker.py → _DEFAULT_SKIP_DIRS
@@ -28,11 +28,11 @@ _parse_lang_header accepts BOTH single-line (// #) AND docblock (/** * */) heade
 LiteLLM and provider SDKs must be imported only when LLM() is instantiated.
 NEVER print `pip install codedna`: that PyPI name belongs to an unrelated project — use the git URL.
 Installed hooks must degrade to a no-op when the codedna CLI is not on PATH — never block an edit.
-agent:   claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | installed pre-commit hook no longer suggests the unrelated PyPI package
-claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add scan command; init on one file or subdirectory builds used_by from the whole project
+agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add scan command; init on one file or subdirectory builds used_by from the whole project
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | byte-safe _write_source, used_by capped at 20, source-root suffix resolution shared in build_used_by
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_install | install works offline through hooks.py (script downloads removed); add `hook` command and gemini
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_features | commit check blocks only on missing headers, updates older copies; install ignores the lock file
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | scan_file_lang link= selects full, single-file or no import resolution
 AST for structure (exports, used_by, candidates). Python only.
 LLM only for semantic content (rules:, function Rules:).
 Language adapters for non-Python files (TypeScript, Go, …) via languages/ package.
@@ -382,7 +382,74 @@ def _extract_module_docstring_raw(source: str, tree: ast.Module) -> Optional[str
     return seg.lstrip("\n")
 
 
-def scan_file_lang(path: Path, repo_root: Path, adapter) -> FileInfo:
+def _extract_info(path: Path, repo_root: Path, adapter):
+    """Run an adapter, giving deeply nested sources (generated code, long expressions) more stack.
+
+    Rules:   One unusual file must never abort a command that covers the whole repository.
+    """
+    try:
+        return adapter.extract_info(path, repo_root)
+    except RecursionError:
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(max(limit, 50_000))
+        try:
+            return adapter.extract_info(path, repo_root)
+        except RecursionError:
+            from codedna_tool.languages.base import LangFileInfo
+            return LangFileInfo(path=path, rel=str(path.relative_to(repo_root)), parseable=False)
+        finally:
+            sys.setrecursionlimit(limit)
+
+
+_PARALLEL_SCAN_FILES = 2000
+_SCAN_TASK: Optional[tuple[Path, list[Path]]] = None
+
+
+def _scan_slice(bounds: tuple[int, int]) -> list["FileInfo"]:
+    root, paths = _SCAN_TASK
+    return [_scan_any(path, root) for path in paths[slice(*bounds)]]
+
+
+def _scan_any(path: Path, repo_root: Path) -> "FileInfo":
+    from codedna_tool.languages import get_adapter
+
+    extension = _get_extension(path)
+    return scan_file(path, repo_root) if extension == ".py" else scan_file_lang(path, repo_root, get_adapter(extension))
+
+
+def scan_files(paths: list[Path], repo_root: Path) -> list["FileInfo"]:
+    """Scan many files in order, with several processes when there are thousands of them.
+
+    Rules:   Files without an adapter are left out. The caller runs reset_index() first. Results MUST
+             equal a plain loop; if processes cannot be used, the plain loop is what runs.
+             ↳ tests/test_linker.py::test_parallel_scan_equals_plain_scan
+    """
+    global _SCAN_TASK
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+
+    from codedna_tool.languages import get_adapter
+
+    paths = [path for path in paths if _get_extension(path) == ".py" or get_adapter(_get_extension(path))]
+    workers = min(4, os.cpu_count() or 1)
+    if len(paths) >= _PARALLEL_SCAN_FILES and workers > 1 and "fork" in multiprocessing.get_all_start_methods():
+        # One file per language builds the lookup tables here, so that the workers inherit them.
+        for path in {_get_extension(path): path for path in paths}.values():
+            _scan_any(path, repo_root)
+        size = max(1, len(paths) // (workers * 16))
+        _SCAN_TASK = (repo_root, paths)
+        try:
+            with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("fork")) as pool:
+                parts = list(pool.map(_scan_slice, [(at, at + size) for at in range(0, len(paths), size)]))
+            return [info for part in parts for info in part]
+        except (OSError, RuntimeError, ImportError):
+            pass
+        finally:
+            _SCAN_TASK = None
+    return [_scan_any(path, repo_root) for path in paths]
+
+
+def scan_file_lang(path: Path, repo_root: Path, adapter, link: str = "all") -> FileInfo:
     """Scan a non-Python file via a language adapter and wrap result in FileInfo.
 
     Rules:   adapter.extract_info() returns LangFileInfo where deps is list[str]
@@ -391,12 +458,16 @@ def scan_file_lang(path: Path, repo_root: Path, adapter) -> FileInfo:
              funcs=[] — L2 extraction per non-Python is not yet implemented (GATE 3).
              docstring=None — non-Python files don't have a single "docstring" node;
              has_codedna is detected by adapter.has_codedna_header() instead.
+             link: "all" when scanning many files, "one" for a single file (reads only the files that
+             declare what it uses), "none" when only the header matters.
     """
-    lang_info = adapter.extract_info(path, repo_root)
+    lang_info = _extract_info(path, repo_root, adapter)
     # Rules: adapters return raw import strings; this is the single place they become file paths,
     # so every command (init, refresh, verify, impact, context, scan) sees the same graph.
     from codedna_tool.languages.linker import link_deps
-    deps_dict = {dep: [] for dep in link_deps(path, repo_root, lang_info.deps)}
+    list_str_deps = lang_info.deps if link == "none" else link_deps(
+        path, repo_root, lang_info.deps, focus=link == "one")
+    deps_dict = {dep: [] for dep in list_str_deps}
     return FileInfo(
         path=lang_info.path,
         rel=lang_info.rel,
@@ -1254,19 +1325,13 @@ def run_lang_files(
     from codedna_tool.languages.linker import reset_index
     reset_index()
     # Build cross-file used_by graph for all non-Python files before annotating.
-    lang_infos: dict[str, FileInfo] = {}
-    for path in lang_files:
-        adapter = get_adapter(_get_extension(path))
-        if adapter is not None:
-            lang_infos[str(path.relative_to(repo_root))] = scan_file_lang(path, repo_root, adapter)
+    lang_infos: dict[str, FileInfo] = {info.rel: info for info in scan_files(lang_files, repo_root)}
     if target.is_file() or target != repo_root:
         # Callers outside the target count too; they are scanned, never annotated.
         list_str_graph_exts = [e for e in _auto_detect_extensions(repo_root) if e != ".py"]
-        for path in collect_files(repo_root, exclude, extensions=list_str_graph_exts):
-            rel = str(path.relative_to(repo_root))
-            adapter = get_adapter(_get_extension(path))
-            if rel not in lang_infos and adapter is not None:
-                lang_infos[rel] = scan_file_lang(path, repo_root, adapter)
+        list_path_others = [path for path in collect_files(repo_root, exclude, extensions=list_str_graph_exts)
+                            if str(path.relative_to(repo_root)) not in lang_infos]
+        lang_infos.update({info.rel: info for info in scan_files(list_path_others, repo_root)})
     ub_graph_lang = build_used_by(lang_infos)
 
     for path in lang_files:
@@ -1274,7 +1339,7 @@ def run_lang_files(
         if adapter is None:
             continue
 
-        info = adapter.extract_info(path, repo_root)
+        info = _extract_info(path, repo_root, adapter)
         if not info.parseable:
             if verbose:
                 print(f"  SKIP (unreadable)  {info.rel}")
@@ -1748,19 +1813,13 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
 
     # Pass 1: scan all Python files
     infos: dict[str, FileInfo] = {}
-    for f in all_py:
-        info = scan_file(f, repo_root)
+    for info in scan_files(all_py, repo_root):
         if info.parseable:
             infos[info.rel] = info
 
     # Pass 1b: scan non-Python files via language adapters
     lang_infos: dict[str, FileInfo] = {}
-    for f in all_lang:
-        ext = _get_extension(f)
-        adapter = get_adapter(ext)
-        if adapter is None:
-            continue
-        info = scan_file_lang(f, repo_root, adapter)
+    for info in scan_files(all_lang, repo_root):
         if info.parseable:
             infos[info.rel] = info
             lang_infos[info.rel] = info

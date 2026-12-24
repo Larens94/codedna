@@ -32,14 +32,6 @@ cross_cutting_patterns: {}
 agent_sessions:
   - agent: "claude-opus-5-6"
     provider: "anthropic"
-    date: "2026-12-22"
-    session_id: "s_20261222_firstrun"
-    task: "Audit first-run experience and fix blockers"
-    changed: ["CHANGELOG.md","codedna_tool/audit.py","codedna_tool/cli.py","integrations/install.sh","tests/test_audit.py"]
-    visited: ["README.md","codedna_tool/audit.py","codedna_tool/cli.py","tests/test_audit.py","docs/challenge-board.json","docs/challenge-ranking.html","integrations/install.sh"]
-    message: "verify failed right after init on 9/9 popular repos (crash on module-level with, capped exports, conditional names); now 7/9 clean. Open: verify cannot parse block-comment template headers (Laravel, Express). PyPI name codedna belongs to an unrelated project: all install hints use the git URL."
-  - agent: "claude-opus-5-6"
-    provider: "anthropic"
     date: "2026-12-24"
     session_id: "s_20261224_scan"
     task: "Add codedna scan and remove fictional challenge rows"
@@ -70,3 +62,11 @@ agent_sessions:
     changed: ["CHANGELOG.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/context.py","codedna_tool/hooks.py","codedna_tool/languages/__init__.py","tests/test_hooks.py"]
     visited: ["codedna_tool/cli.py","codedna_tool/context.py","codedna_tool/audit.py","codedna_tool/hooks.py"]
     message: "Live Claude Code sessions showed the commit check gave a wrong reason and sessions were never recorded; both fixed, then 3 of 3 runs completed the whole protocol."
+  - agent: "claude-opus-5-6"
+    provider: "anthropic"
+    date: "2026-12-24"
+    session_id: "s_20261224_limits"
+    task: "Remove the known limits: Rust, VB.NET, huge repositories, untested agents"
+    changed: ["CHANGELOG.md","README-it.md","README.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/context.py","codedna_tool/hooks.py","codedna_tool/languages/base.py","codedna_tool/languages/linker.py","codedna_tool/languages/vbnet.py","integrations/README.md","tests/test_hooks.py","tests/test_linker.py"]
+    visited: ["codedna_tool/languages/linker.py","codedna_tool/hooks.py","codedna_tool/context.py","codedna_tool/cli.py"]
+    message: "Real agent programs were run against a scripted local model. Cursor still untested. Rust on clap is 85/75: method calls and derive output need type inference."

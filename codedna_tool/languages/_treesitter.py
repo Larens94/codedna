@@ -20,7 +20,7 @@ claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_002 | add _parse_cached(
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_php2 | GATE 3: delegate inject_function_rules() to regex_fallback — enables L2 PHPDoc Rules: via TreeSitterPhpAdapter
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | add _has_doc_block_above() + _fmt_sig() shared helpers — all 8 adapters use these for AST-based doc detection and full signature strings
 gpt-5 | openai | 2026-08-20 | s_20260820_hardening | align dependency rule with pyproject and the registry's mandatory AST adapters
-message:
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | an empty file read first no longer fails
 """
 
 from __future__ import annotations
@@ -138,7 +138,8 @@ class TreeSitterAdapter(LanguageAdapter):
                  a single extract_info() call where the same local variable is passed each time.
                  Cache is intentionally per-instance and NOT thread-safe (adapters are singletons).
         """
-        if source_bytes is not self._cached_src:
+        # Rules: b"" is always the same object, so an empty file matches the initial value.
+        if self._cached_tree is None or source_bytes is not self._cached_src:
             self._cached_tree = self._parser.parse(source_bytes)
             self._cached_src = source_bytes
         return self._cached_tree

@@ -10,6 +10,7 @@ VB uses apostrophe (' ) comments — no docstring syntax.
 agent:   composer | cursor | 2026-09-06 | s_20260906_vbnet | issue #6: initial VB.NET LanguageAdapter (.vb, ' comments)
 message:
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | imports are now resolved by linker.py
 """
 
 from __future__ import annotations
@@ -57,7 +58,7 @@ class VbNetAdapter(LanguageAdapter):
         Rules:   Must never raise — return LangFileInfo(parseable=False) on any OSError.
                  Public methods are listed as ClassName::Member.
                  Properties are included as exports.
-                 Imports directives are captured but not resolved to file paths.
+                 Imports directives are returned as written; linker.py turns them into file paths.
         """
         rel = str(path.relative_to(repo_root))
         try:

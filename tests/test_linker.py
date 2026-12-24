@@ -1,10 +1,11 @@
 """test_linker.py — Import resolution per language, header size and byte-safe writes.
 
-exports: CASES | test_edges_point_to_declaring_files(tmp_path, language) | test_init_then_verify_is_clean(tmp_path, language) | test_production_code_never_links_to_tests(tmp_path) | test_reset_index_sees_new_files(tmp_path) | test_used_by_is_capped_production_first_and_verifies(tmp_path) | test_annotating_keeps_bom_and_crlf(tmp_path) | test_non_utf8_source_is_never_rewritten(tmp_path) | test_template_header_is_verified_and_refreshed_in_place(tmp_path, name, extension) | test_init_and_verify_agree_on_source_root_imports(tmp_path) | test_second_refresh_changes_nothing(tmp_path, capsys)
+exports: CASES | test_edges_point_to_declaring_files(tmp_path, language) | test_init_then_verify_is_clean(tmp_path, language) | test_production_code_never_links_to_tests(tmp_path) | test_reset_index_sees_new_files(tmp_path) | test_used_by_is_capped_production_first_and_verifies(tmp_path) | test_annotating_keeps_bom_and_crlf(tmp_path) | test_non_utf8_source_is_never_rewritten(tmp_path) | test_template_header_is_verified_and_refreshed_in_place(tmp_path, name, extension) | test_init_and_verify_agree_on_source_root_imports(tmp_path) | test_second_refresh_changes_nothing(tmp_path, capsys) | test_focused_lookup_equals_full_index(tmp_path, monkeypatch, language, parallel) | test_parallel_scan_equals_plain_scan(tmp_path, monkeypatch) | test_one_deeply_nested_file_does_not_stop_the_scan(tmp_path) | test_super_inside_inline_module_means_the_same_file(tmp_path) | test_empty_file_read_first_is_harmless(tmp_path, extension)
 used_by: none
 rules:   Each language case builds a tiny repo and asserts exact file edges, including the ones that
 must NOT exist. Accuracy on real repositories was measured against compilers, not here.
 agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | cover ten languages, reset_index, used_by cap, BOM/CRLF/non-UTF-8 writes
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | add VB.NET, Rust re-exports and focused lookup equality
 message:
 """
 
@@ -79,7 +80,35 @@ CASES = {
         "core-lib/src/tax.rs": "pub fn rate() {}\n",
         "app/Cargo.toml": '[package]\nname = "app"\n',
         "app/src/main.rs": "use core_lib::{money::Money, money};\nuse serde::Serialize;\nfn main() {}\n",
-    }, {("core-lib/src/money.rs", "core-lib/src/tax.rs"), ("app/src/main.rs", "core-lib/src/money.rs")}),
+    }, {("core-lib/src/lib.rs", "core-lib/src/money.rs"), ("core-lib/src/lib.rs", "core-lib/src/tax.rs"),
+        ("core-lib/src/money.rs", "core-lib/src/tax.rs"), ("app/src/main.rs", "core-lib/src/money.rs")}),
+    "rust-reexports": (".rs", {
+        "Cargo.toml": '[package]\nname = "kit"\n',
+        "src/lib.rs": "mod inner;\npub use inner::deep::Item;\n#[macro_use]\nmod macros;\n",
+        "src/macros.rs": "#[macro_export]\nmacro_rules! shout { () => {} }\n",
+        "src/inner/mod.rs": "pub mod deep;\n",
+        "src/inner/deep.rs": 'const S: &str = "a \\\n  b";\npub struct Item;\n'
+                             "#[cfg(test)]\nmod tests {\n    use super::*;\n    fn t() { shout!(); }\n}\n",
+        "tests/api.rs": "mod common;\nuse kit::Item;\n",
+        "tests/common.rs": "use crate::other;\n",
+        "tests/suite/main.rs": "mod part;\n",
+        "tests/suite/part.rs": "// kit::Item only in a comment\nfn x() {}\n",
+    }, {("src/lib.rs", "src/inner/mod.rs"), ("src/lib.rs", "src/macros.rs"), ("src/lib.rs", "src/inner/deep.rs"),
+        ("src/inner/mod.rs", "src/inner/deep.rs"), ("src/inner/deep.rs", "src/macros.rs"),
+        ("tests/api.rs", "tests/common.rs"), ("tests/api.rs", "src/lib.rs"), ("tests/api.rs", "src/inner/deep.rs"),
+        ("tests/common.rs", "tests/api.rs"), ("tests/suite/main.rs", "tests/suite/part.rs")}),
+    "vbnet": (".vb", {
+        "Shop/Shop.vbproj": "<Project><PropertyGroup><RootNamespace>Shop</RootNamespace></PropertyGroup></Project>",
+        "Shop/Money.vb": "Public Class Money\n    Public Class Nested\n    End Class\nEnd Class\n",
+        "Shop/Helpers.vb": "Public Module Helpers\n    Public Function Round(x As Integer) As Integer\n"
+                           "    End Function\nEnd Module\n",
+        "Shop/Bill.vb": "' Tax is only a comment\nPublic Class Bill\n    Private total As Money\n"
+                        "    Sub Add()\n        Dim x = Round(1)\n    End Sub\nEnd Class\n",
+        "Shop/Tax.vb": "Namespace Rates\n    Public Class Tax\n    End Class\nEnd Namespace\n",
+        "App/App.vbproj": "<Project><PropertyGroup><RootNamespace>App</RootNamespace></PropertyGroup></Project>",
+        "App/Main.vb": "Imports System\nImports Shop.Rates\nPublic Class Main\n    Dim t As New Tax\nEnd Class\n",
+        "App/Lone.vb": "Public Class Lone\n    Dim t As Tax\nEnd Class\n",
+    }, {("Shop/Bill.vb", "Shop/Money.vb"), ("Shop/Bill.vb", "Shop/Helpers.vb"), ("App/Main.vb", "Shop/Tax.vb")}),
     "swift": (".swift", {
         "Sources/Kit/Model.swift": "public struct Model {}\n",
         "Sources/Kit/Store.swift": "final class Store { let m: Model }\n",
@@ -206,3 +235,55 @@ def test_second_refresh_changes_nothing(tmp_path, capsys):
     run_lang_files(tmp_path, [".ts"], tmp_path, [], None, False, False, True, False, None)
     cmd_refresh(tmp_path, tmp_path, [], False, False)
     assert "Refreshed 0 files" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("parallel", [False, True])
+@pytest.mark.parametrize("language", CASES)
+def test_focused_lookup_equals_full_index(tmp_path, monkeypatch, language, parallel):
+    from codedna_tool.languages import linker
+
+    extension, files, _expected = CASES[language]
+    _write(tmp_path, files)
+    linker.reset_index()
+    full = {path: linker.link_deps(path, tmp_path, []) for path in tmp_path.rglob(f"*{extension}")}
+    if parallel:
+        monkeypatch.setattr(linker, "_PARALLEL_FILES", 1)
+    for path, links in full.items():
+        assert linker.link_deps(path, tmp_path, [], focus=True) == links, path
+
+
+def test_parallel_scan_equals_plain_scan(tmp_path, monkeypatch):
+    from codedna_tool import cli
+
+    for number, (_extension, files, _expected) in enumerate(CASES.values()):
+        _write(tmp_path / f"p{number}", files)
+    (tmp_path / "a.py").write_text("import b\n")
+    (tmp_path / "b.py").write_text("x = 1\n")
+    plain, *_rest = _scan_repository(tmp_path, None, [])
+    monkeypatch.setattr(cli, "_PARALLEL_SCAN_FILES", 1)
+    parallel, *_rest = _scan_repository(tmp_path, None, [])
+    assert len(plain) > 40 and parallel == plain and list(parallel) == list(plain)
+
+
+def test_one_deeply_nested_file_does_not_stop_the_scan(tmp_path):
+    deep = "class Deep { int x = " + "(" * 1500 + "1" + ")" * 1500 + "; }\n"
+    _write(tmp_path, {"Deep.java": "package a;\npublic " + deep, "Use.java": "package a;\nclass Use { Deep d; }\n"})
+    assert _edges(tmp_path, ".java") == {("Use.java", "Deep.java")}
+
+
+def test_super_inside_inline_module_means_the_same_file(tmp_path):
+    _write(tmp_path, {
+        "Cargo.toml": '[package]\nname = "kit"\n', "src/lib.rs": "mod ban;\n",
+        "src/ban.rs": "// " + "x" * 90 + "\nuse std::fmt;\npub fn check() {}\n"
+                      "#[cfg(test)]\nmod tests {\n    use super::check;\n    fn t() { super::check(); }\n}\n",
+    })
+    assert _edges(tmp_path, ".rs") == {("src/lib.rs", "src/ban.rs")}
+
+
+@pytest.mark.parametrize("extension", [".ts", ".js", ".go", ".php", ".rs", ".java", ".kt", ".rb", ".cs", ".vb", ".swift"])
+def test_empty_file_read_first_is_harmless(tmp_path, extension):
+    from codedna_tool.languages import get_adapter
+
+    path = tmp_path / f"empty{extension}"
+    path.write_text("")
+    assert type(get_adapter(extension))().extract_info(path, tmp_path).parseable

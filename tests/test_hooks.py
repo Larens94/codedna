@@ -4,7 +4,7 @@ exports: RULE | project(tmp_path) | test_each_agent_receives_the_rule_of_the_imp
 used_by: none
 rules:   Payloads mirror each agent's documented input; these tests do not start any real agent.
 agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_install | cover seven agents, config merging, silence and failure cases
-message:
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | use the event Cline really sends
 """
 
 from __future__ import annotations
@@ -40,8 +40,8 @@ def _events(root):
         "gemini": {"cwd": str(root), "hook_event_name": "AfterTool", "tool_name": "read_file", "tool_input": {"file_path": "page.py"}},
         "cursor": {"workspace_roots": [str(root)], "hook_event_name": "postToolUse", "tool_name": "Read", "tool_input": {"path": page}},
         "copilot": {"cwd": str(root), "toolName": "view", "toolArgs": json.dumps({"path": page})},
-        "cline": {"workspaceRoots": [str(root)], "hookName": "PreToolUse",
-                  "preToolUse": {"toolName": "read_file", "parameters": {"path": "page.py"}}},
+        "cline": {"workspaceRoots": [str(root)], "hookName": "tool_call",
+                  "preToolUse": {"toolName": "read_files", "parameters": {"files": json.dumps([{"path": page}])}}},
         "opencode": {"cwd": str(root), "tool_name": "read", "tool_input": {"filePath": page}},
     }
 

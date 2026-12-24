@@ -66,7 +66,7 @@ pipx install git+https://github.com/Larens94/codedna.git   # requires Python 3.1
 codedna scan .
 ```
 
-`codedna scan` lists the files the rest of your project depends on most and that have no written rule. No setup, no API key, no file touched. Works on Python, Go, Java, Kotlin, C#, PHP, Rust, Swift, Ruby and TypeScript/JavaScript, including references inside the same package that need no import. VB.NET imports are not resolved yet.
+`codedna scan` lists the files the rest of your project depends on most and that have no written rule. No setup, no API key, no file touched. Works on Python, Go, Java, Kotlin, C#, VB.NET, PHP, Rust, Swift, Ruby and TypeScript/JavaScript, including references inside the same package that need no import.
 
 ### Recommended setup — works with every agent
 
@@ -97,7 +97,9 @@ From its next session the agent is told the rules of a file, and of the files it
 | **Roo Code** | `roo` | `.roorules` | instructions only |
 | **Antigravity** | `agents` | `AGENTS.md` + `.agent/workflows/codedna.md` | instructions only |
 
-Tested in a live session: Claude Code. For the other agents the message formats follow their published packages (Cursor: its documentation), but no live session was run. Please [report](https://github.com/Larens94/codedna/issues) what you see.
+Copilot, Cline and Gemini CLI run project hooks only in folders you trust: accept when they ask.
+
+How this was tested: Claude Code in live sessions. Codex 0.180, Copilot CLI 1.0.129, Cline CLI 3.0.77, Gemini CLI 0.74.1 and OpenCode 1.19.6 with the real program connected to a scripted local model, checking that the rule of an imported file reached the model (it did in all five, and did not without CodeDNA). Cursor follows its documentation and has not been run. Please [report](https://github.com/Larens94/codedna/issues) what you see.
 
 Use multiple values for mixed teams, for example `codedna install --tools claude codex opencode`. Use `--tools all` only when the repository is genuinely edited with every supported tool.
 

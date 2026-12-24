@@ -7,8 +7,8 @@ used_by: codedna_tool/audit.py → check_rule_test_link, python_docstring_links,
          tests/test_context.py → check_rule_test_link, context_report, hook_payload, render_context, rule_test_links
 related: codedna_tool/audit.py — impact_report walks used_by (who calls me); this walks deps (whom I call)
 rules:   Strictly read-only. For Python, TS/JS and Ruby requires only the target and its direct imports are
-parsed. Go, Java, Kotlin, C#, PHP, Rust and Swift need the linker index, which reads every file of
-that language: about 1.3 s on Laravel (1842 files), so installed hooks allow 15 s.
+parsed. Java, Kotlin, C#, VB.NET, PHP and Swift also need the files that declare the names in use: the
+linker searches all sources of the language for them (1 to 8 s on 8 million lines; hooks allow 15 s).
 A rule→test link is a line starting with ↳ inside rules:/Rules: text, written as a
 repo-relative path with optional ::name parts (pytest node-id shape for Python tests).
 check_rule_test_link proves the test EXISTS, never that it passes or covers the rule.
@@ -19,6 +19,7 @@ agent:   claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | add co
 message: "non-Python deps resolve from the nearest package root found by walking up from the file; unverified on deep polyglot monorepos"
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | reset the linker index; dependencies now include same-package references
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_features | context also returns related, wiki, open messages and whether the file has a header
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | single-file lookup; headers of imports are read without resolving their own imports
 """
 
 from __future__ import annotations
@@ -132,8 +133,11 @@ def _symbol_rules(source: str, symbols: list[str]) -> dict[str, str]:
     return found
 
 
-def _scan_one(path: Path, project_root: Path):
-    """Scan one file and return (info, root its deps are relative to)."""
+def _scan_one(path: Path, project_root: Path, link: str = "one"):
+    """Scan one file and return (info, root its deps are relative to).
+
+    Rules:   Hooks run this before every edit: pass link="none" whenever only the header is needed.
+    """
     from codedna_tool.cli import _get_extension, scan_file, scan_file_lang
     from codedna_tool.languages import get_adapter
 
@@ -143,14 +147,14 @@ def _scan_one(path: Path, project_root: Path):
     adapter = get_adapter(extension)
     if adapter is None:
         return None, project_root
-    info = scan_file_lang(path, project_root, adapter)
+    info = scan_file_lang(path, project_root, adapter, link)
     # Rules: non-Python imports resolve from their own package root (composer/npm/go module),
     # which in a monorepo is a subdirectory — walk up from the file until deps appear.
-    if info.parseable and not info.deps:
+    if link != "none" and info.parseable and not info.deps:
         for candidate in path.parents:
             if candidate == project_root or project_root not in candidate.parents:
                 break
-            nested = scan_file_lang(path, candidate, adapter)
+            nested = scan_file_lang(path, candidate, adapter, "none")
             if nested.parseable and nested.deps:
                 return nested, candidate
     return info, project_root
@@ -160,7 +164,7 @@ def _header_rules(path: Path, project_root: Path) -> Optional[str]:
     """Return the module-level rules text of a file, or None when it has no CodeDNA header."""
     from codedna_tool.audit import _declared_fields, _value
 
-    info, _root = _scan_one(path, project_root)
+    info, _root = _scan_one(path, project_root, "none")
     if info is None or not info.parseable or not info.has_codedna:
         return None
     from codedna_tool.cli import _get_extension

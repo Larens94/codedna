@@ -21,8 +21,7 @@ rules_review is a git-blame REVIEW SIGNAL (body newer than rules:/agent: lines) 
 severity "warning" and must never be worded as "the rule is false".
 --changed narrows what is REPORTED, not what is scanned: the import graph still needs every file.
 Git is optional: outside a work tree emit one git_unavailable warning, never raise.
-agent:   claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | add changed-file scoping and git-blame rules review signal to verify
-claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | verify reports rule_test_missing for ↳ links whose test file or test name no longer exists
+agent:   claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | verify reports rule_test_missing for ↳ links whose test file or test name no longer exists
 claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | fix verify crash on module-level with and false export_drift right after init
 message: "Semantic rule truth is intentionally out of scope until evidence/schema exists."
 message: "@prev: still out of scope — rules_review only proves the body changed after rules:/agent: were last touched."
@@ -30,6 +29,7 @@ message: "block-comment template headers ({{!-- --}}, {{-- --}}) are written by 
 message: "--changed still pays a full scan; a persisted per-file scan cache is the next step for million-line repos."
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read capped used_by and BOM files; suffix resolution now lives in cli.build_used_by
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_features | doctor reports which agents have a CodeDNA hook
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | scan through cli.scan_files, parallel on large repositories
 """
 
 from __future__ import annotations
@@ -243,11 +243,8 @@ def _scan_repository(root: Path, extensions: Optional[list[str]], exclude: list[
         build_used_by,
         collect_files,
         _read_codedna_excludes,
-        scan_file,
-        scan_file_lang,
+        scan_files,
     )
-    from codedna_tool.languages import get_adapter
-
     from codedna_tool.languages.linker import reset_index
 
     reset_index()
@@ -255,18 +252,11 @@ def _scan_repository(root: Path, extensions: Optional[list[str]], exclude: list[
     # Rules: repository exclusions apply even when an agent verifies a subdirectory.
     effective_exclude = list(dict.fromkeys([*exclude, *_read_codedna_excludes(project_root)]))
     normalized = _normalize_extensions(extensions) if extensions else _auto_detect_extensions(project_root)
-    infos = {}
+    paths = []
     for extension in normalized:
         for path in collect_files(project_root, effective_exclude, extensions=[extension]):
-            if extension == ".py":
-                info = scan_file(path, project_root)
-            else:
-                adapter = get_adapter(extension)
-                if adapter is None:
-                    continue
-                info = scan_file_lang(path, project_root, adapter)
-            if info.parseable:
-                infos[info.rel] = info
+            paths.append(path)
+    infos = {info.rel: info for info in scan_files(paths, project_root) if info.parseable}
     used_by = build_used_by(infos)
     selected = {
         rel for rel, info in infos.items()
