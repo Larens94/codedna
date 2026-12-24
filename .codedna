@@ -33,14 +33,6 @@ agent_sessions:
   - agent: "claude-opus-5-6"
     provider: "anthropic"
     date: "2026-12-24"
-    session_id: "s_20261224_cleanup"
-    task: "Remove superseded hook scripts"
-    changed: ["integrations/README.md","CHANGELOG.md"]
-    visited: ["integrations/README.md","codedna_tool/cli.py"]
-    message: "Removed the four old hook folders under integrations/ at the owner's request; codedna install writes hooks from hooks.py."
-  - agent: "claude-opus-5-6"
-    provider: "anthropic"
-    date: "2026-12-24"
     session_id: "s_20261224_lastcaller"
     task: "refresh clears used_by when the last caller is gone; remove unused files"
     changed: ["CHANGELOG.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/languages/_treesitter.py","codedna_tool/wiki.py","tests/test_linker.py","tests/test_refresh.py","tools/claude_hook_codedna.sh","tools/claude_hook_stop.sh","tools/install-hooks.sh"]
@@ -70,3 +62,11 @@ agent_sessions:
     changed: ["experiments/run_experiment_webapp2.py","tests/test_docs.py","SECURITY.md",".github/workflows/ci.yml","CHANGELOG.md"]
     visited: ["codedna_tool/cli.py","codedna_tool/hooks.py",".github/codeql/codeql-config.yml"]
     message: "Four API keys remain in public git history: the owner must revoke them."
+  - agent: "claude-opus-5-6"
+    provider: "anthropic"
+    date: "2026-12-24"
+    session_id: "s_20261224_security2"
+    task: "Fix CodeQL findings: regex hang, exposed server, CDN scripts"
+    changed: ["codedna_tool/wiki.py","benchmark_agent/benchmark_server.py","docs/index.html","docs/agent-visualizer.html","tests/test_wiki.py","CHANGELOG.md"]
+    visited: ["docs/linux-day.html"]
+    message: "CodeQL path-injection in benchmark_server.py is a false positive: name whitelist plus containment check."

@@ -427,7 +427,7 @@ function addCardMessage(fileId, agent, text, isReply=false){
   row.innerHTML=`
     <div class="msg-who">
       <span class="msg-dot" style="background:${agent.color}"></span>
-      <span style="color:${agent.color}">${agent.name.replace('\n',' ')}</span>
+      <span style="color:${agent.color}">${agent.name.replaceAll('\n',' ')}</span>
     </div>
     <div class="msg-bubble${isReply?' is-reply':''}" style="background:${bgColor};color:${textColor};border:1px solid ${agent.color}33">
       ${text}
@@ -559,7 +559,7 @@ function startNav(a){
   const p=pos(a.targetId);
   a.el.style.left=p.x+'px'; a.el.style.top=p.y+'px';
   glowEdge(a.fileId,a.targetId,a.color);
-  setSubtitle(`${a.name.replace('\n',' ')} → ${fileMap[a.targetId].name} via used_by:`);
+  setSubtitle(`${a.name.replaceAll('\n',' ')} → ${fileMap[a.targetId].name} via used_by:`);
 }
 
 function glowEdge(from,to,color){
@@ -607,7 +607,7 @@ function startRead(a){
   });
 
   addFeed('r',a,`reads <b style="color:#3b82f6">${fileMap[a.fileId].name}</b>`);
-  setSubtitle(`${a.name.replace('\n',' ')} decodes module docstring — exports, used_by, rules, agent:`);
+  setSubtitle(`${a.name.replaceAll('\n',' ')} decodes module docstring — exports, used_by, rules, agent:`);
 
   // Maybe reply to existing message
   const f=fileMap[a.fileId];
@@ -634,7 +634,7 @@ function doAction(a){
 function doWrite(a){
   a.state='writing'; a.timer=1600; S.stats.writes++; setAgentState(a,'write');
   const avEl=document.getElementById('av-'+a.fileId);
-  const newEntry=`${a.name.replace('\n','-').toLowerCase()} | 2026-03-21`;
+  const newEntry=`${a.name.replaceAll('\n','-').toLowerCase()} | 2026-03-21`;
   let i=0; avEl.textContent='';
   const cur=document.createElement('span');
   cur.style.cssText='display:inline-block;width:5px;height:10px;background:#10b981;vertical-align:middle;animation:pulse-ring .5s infinite';
@@ -645,7 +645,7 @@ function doWrite(a){
   },45);
 
   addFeed('w',a,`writes <span style="color:#10b981">agent:</span> → <b>${fileMap[a.fileId].name}</b>`);
-  setSubtitle(`${a.name.replace('\n',' ')} appends agent: — session logged`);
+  setSubtitle(`${a.name.replaceAll('\n',' ')} appends agent: — session logged`);
 
   // Occasionally generate a git commit
   if(Math.random()<.5) setTimeout(()=>genCommit(a),800);
@@ -656,7 +656,7 @@ function doMessage(a){
   const msg=rand(MSG_POOL);
   addCardMessage(a.fileId,a,msg,false);
   addFeed('m',a,`💬 <span style="color:#8b5cf6">message:</span> "${msg.slice(0,45)}…"`);
-  setSubtitle(`${a.name.replace('\n',' ')} leaves message: — picked up by next agent`);
+  setSubtitle(`${a.name.replaceAll('\n',' ')} leaves message: — picked up by next agent`);
 }
 
 function doRules(a){
@@ -672,7 +672,7 @@ function doRules(a){
   const rr=document.getElementById(`rr-${a.fileId}`);
   if(rr){rr.classList.add('hl-r');setTimeout(()=>rr.classList.remove('hl-r'),1300);}
   addFeed('ru',a,`🔴 updates <span style="color:#ef4444">rules:</span> in <b>${fileMap[a.fileId].name}</b>`);
-  setSubtitle(`${a.name.replace('\n',' ')} updates rules: — architectural knowledge persisted`);
+  setSubtitle(`${a.name.replaceAll('\n',' ')} updates rules: — architectural knowledge persisted`);
   if(Math.random()<.4) setTimeout(()=>genCommit(a),1000);
 }
 
@@ -698,7 +698,7 @@ function genCommit(a){
       <span class="c-msg">${msg}</span>
     </div>
     <div class="c-trailers">
-      <span class="tk">AI-Agent:   </span><span class="tv">${a.name.replace('\n',' ')}</span><br>
+      <span class="tk">AI-Agent:   </span><span class="tv">${a.name.replaceAll('\n',' ')}</span><br>
       <span class="tk">AI-Session: </span><span class="tv">s_${randHash().slice(0,8)}</span><br>
       <span class="tk">AI-Visited: </span><span class="tv">${visited.join(', ')}</span><br>
       <span class="tk">AI-Message: </span><span class="tm">"${msgText}"</span>
@@ -834,7 +834,7 @@ function tick(now){
 // ── FEED ──────────────────────────────────────────────────────────────────────
 function addFeed(type,agent,html){
   const fi=document.createElement('div'); fi.className='fi '+type;
-  fi.innerHTML=`<div class="fi-who" style="color:${agent.color}">${agent.name.replace('\n',' ')}</div><div class="fi-txt">${html}</div>`;
+  fi.innerHTML=`<div class="fi-who" style="color:${agent.color}">${agent.name.replaceAll('\n',' ')}</div><div class="fi-txt">${html}</div>`;
   feedEl.insertBefore(fi,feedEl.firstChild);
   while(feedEl.children.length>60) feedEl.lastChild.remove();
 }

@@ -1,6 +1,6 @@
 """test_wiki.py — Tests for codedna_tool.wiki (Obsidian vault bootstrap + project wiki).
 
-exports: write_annotated(project, rel, exports, used_by, rules, related, wiki) | class TestSlug | class TestWikilink | class TestPageMarkdown | class TestWikiFieldTarget | class TestBuildVault | class TestAgentNotesPreservation | class TestProjectWiki
+exports: write_annotated(project, rel, exports, used_by, rules, related, wiki) | class TestSlug | class TestWikilink | class TestPageMarkdown | class TestWikiFieldTarget | class TestBuildVault | class TestAgentNotesPreservation | class TestProjectWiki | test_header_is_found_quickly_after_blank_lines(tmp_path)
 used_by: none
 rules:   Tests must never require network or LLM access.
 Vault generation uses tmp_path only — never touches the real repo.
@@ -9,6 +9,7 @@ claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_wiki2 | add TestProjectWik
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_wiki4 | update tests for nested vault layout — slug preserves folders, wikilinks use `path|display` format, build_vault mirrors source hierarchy
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_wiki5 | add TestWikiFieldTarget + page render tests for the wiki: opt-in field — covers callout layout and missing-field behavior
 claude-opus-4-7 | anthropic | 2026-04-30 | s_20260430_wiki_oom | regression tests for #9: large 5 MB non-source binary in the repo must not OOM bootstrap; Python file with body >16 KB after the docstring still has its header extracted via the regex fallback path
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_security | header lookup stays fast on thousands of blank lines
 message:
 """
 
@@ -343,3 +344,17 @@ class TestProjectWiki:
         page = render_project_wiki("proj", tmp_path)
         assert "@workingfm" in page
         assert "PR #2" in page
+
+
+def test_header_is_found_quickly_after_blank_lines(tmp_path: Path) -> None:
+    """A file cut mid-syntax with many blank lines must not stall the vault.
+
+    Rules: run with thousands of lines — an exponential pattern then never ends, a linear one is instant.
+    """
+    from codedna_tool.wiki import _extract_fields
+
+    source = tmp_path / "a.py"
+    source.write_text("# c\n" + "\n" * 5000 + '"""a.py — x.\n\nexports: run()\n"""\nx = = 1\n', encoding="utf-8")
+    assert "run()" in _extract_fields(source)["exports"]
+    source.write_text("\n" * 5000 + 'x = = 1\n"""a.py — x.\n\nexports: run()\n"""\n', encoding="utf-8")
+    assert _extract_fields(source) is None

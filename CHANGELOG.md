@@ -7,6 +7,9 @@ All notable changes to CodeDNA will be documented in this file.
 ### Security
 
 - Removed an API key hardcoded in an experiment script. A test now fails when a tracked file contains something shaped like a credential.
+- `codedna wiki` could hang on a Python file with a syntax error and many blank lines at the top.
+- The benchmark web server listens on this computer only. It had no login and was reachable from the network.
+- The website serves its two JavaScript libraries itself instead of loading them from external servers.
 - `SECURITY.md` lists the supported versions again.
 
 ### Changed

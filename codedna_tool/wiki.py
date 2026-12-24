@@ -3,7 +3,7 @@
 exports: _WIKI_EXTRA_SKIP | SKIP_DIRS | _AGENT_NOTES_MARKER | _AUTO_HEADER | _HEADER_READ_BYTES | _HASHTAG_NUMBER_RE | _INLINE_WIKILINK_RE | build_wiki_vault(repo_root, out_dir, extensions) | _PROJECT_WIKI_MARKER_AGENT | _PROJECT_WIKI_MARKER_AUTO | render_project_wiki(project_name, repo_root) | build_project_wiki(repo_root, out_path)
 used_by: codedna_tool/cli.py → build_project_wiki, build_wiki_vault
          tests/test_cli.py → SKIP_DIRS
-         tests/test_wiki.py → _AGENT_NOTES_MARKER, _AUTO_HEADER, _PROJECT_WIKI_MARKER_AGENT, _page_markdown, _preserve_agent_notes, _read_project_name, _slug_for_rel, _wiki_field_target, _wikilink, build_project_wiki, build_wiki_vault, render_project_wiki
+         tests/test_wiki.py → _AGENT_NOTES_MARKER, _AUTO_HEADER, _PROJECT_WIKI_MARKER_AGENT, _extract_fields, _page_markdown, _preserve_agent_notes, _read_project_name, _slug_for_rel, _wiki_field_target, _wikilink, build_project_wiki, build_wiki_vault, render_project_wiki
 wiki:    docs/wiki/wiki.md
 rules:   The output vault is an artifact — rigenerato ad ogni `codedna wiki bootstrap`.
 Preserve the content BELOW the '<!-- AGENT NOTES' marker on re-runs (agent-authored).
@@ -19,6 +19,7 @@ gpt-5 | openai | 2026-08-20 | s_20260820_hardening | align generated log termino
 message:
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | skip the (+N more) used_by line
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_lastcaller | removed the unused _render_bullets
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_security | header regex is linear; the old one hung on blank lines before a syntax error
 """
 
 from __future__ import annotations
@@ -124,13 +125,10 @@ def _extract_fields(path: Path) -> dict | None:
         except SyntaxError:
             # Truncation cut mid-syntax. The CodeDNA docstring is the first
             # triple-quoted block at the top of the file — extract it directly.
-            m = re.match(r'^(?:#.*\n|\s*\n)*\s*"""([\s\S]*?)"""',
-                         head, re.MULTILINE)
-            if not m:
-                m = re.match(r"^(?:#.*\n|\s*\n)*\s*'''([\s\S]*?)'''",
-                             head, re.MULTILINE)
+            # Rules: each line has ONE way to match — `(\s*\n)*` took 15 s on 26 blank lines.
+            m = re.match(r"(?:[^\S\n]*(?:#[^\n]*)?\n)*[^\S\n]*(\"{3}|'{3})([\s\S]*?)\1", head)
             if m:
-                docstring = m.group(1)
+                docstring = m.group(2)
         if docstring is None:
             return None
         return _parse_existing_docstring(f'"""{docstring}"""')

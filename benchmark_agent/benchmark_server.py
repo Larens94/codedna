@@ -2,12 +2,14 @@
 
 exports: _TASK_ID_RE | _MODEL_SAFE_RE | SWEBENCH_DIR | BASE_DIR | TASKS_FILE | PROJECTS_DIR | RUNS_DIR | UI_FILE | run_with_streaming(problem, repo_root, provider, model_id, side, queue, temperature, max_turns, system_prompt) | DASHBOARD_FILE | index() | dashboard() | api_results() | api_models() | api_tasks() | api_run() | api_stream()
 used_by: none (entry-point script)
-rules:   task_id MUST be digits-only (path traversal guard at line 466).
+rules:   the server MUST listen on 127.0.0.1 only: it has no login and spends API keys.
+task_id MUST be digits-only (path traversal guard at line 466).
 Resolved ctrl_dir/cdna_dir MUST be contained in PROJECTS_DIR (line 478).
 Model segment in save path MUST be sanitized (line 589) — containment check under RUNS_DIR.
 Imports ALL logic from swebench/run_agent_multi.py to guarantee identical behavior.
 agent:   claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_codeql | initial CodeDNA header; add task_id digit validation + PROJECTS_DIR containment check + RUNS_DIR containment check; fix file handle leaks; drop unused re/time/all_runs (CodeQL #1072-1077, #1083-1087)
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_codeql2 | harden path sanitizers: task_id via anchored _TASK_ID_RE + int() cast; model via _MODEL_SAFE_RE whitelist; Path.is_relative_to() for containment — silences CodeQL reopened path-injection (#1712-1716, reopened #1072-1077)
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_security | bind to 127.0.0.1 instead of every interface
 Usage:
 GEMINI_API_KEY=... python benchmark_server.py
 Open http://localhost:5001
@@ -676,4 +678,5 @@ if __name__ == "__main__":
         print(f"   {k}: {'✅' if v else '❌'}")
 
     print(f"\n   Open http://localhost:5001\n")
-    app.run(host="0.0.0.0", port=5001, debug=False, threaded=True)
+    # Rules: 127.0.0.1 only — no login, and every run spends the API keys of whoever started it
+    app.run(host="127.0.0.1", port=5001, debug=False, threaded=True)
