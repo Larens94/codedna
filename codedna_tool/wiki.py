@@ -13,12 +13,12 @@ Do NOT parse YAML — use regex/line parsing like cli.py does.
 _extract_fields reads ONLY the first 16 KB of each file (issue #9): the L1
 header always fits there. Reading the whole file caused MemoryError on
 GGUF/dataset binaries — never expand back to read_text() without a guard.
-agent:   claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_wiki7 | escape literal [[...]] mentions in Rules/Agent bullets via _escape_inline_wikilinks so docs talking ABOUT wikilinks don't spawn phantom graph nodes
-claude-sonnet-4-6 | anthropic | 2026-04-24 | s_20260424_stable | remove "v0.9 experimental" label from wiki section in render_project_wiki — wiki is a stable v0.9 feature
+agent:   claude-sonnet-4-6 | anthropic | 2026-04-24 | s_20260424_stable | remove "v0.9 experimental" label from wiki section in render_project_wiki — wiki is a stable v0.9 feature
 claude-opus-4-7 | anthropic | 2026-04-30 | s_20260430_wiki_oom | fix #9: _extract_fields now reads only the first 16 KB instead of the entire file. Adds an "exports:" pre-check to skip files without L1 cheaply, and a regex fallback when the 16 KB cut breaks AST syntax. Wiki content is unchanged (still L1-only — used_by/related/rules/agent/wiki/message). Eliminates the MemoryError on GGUF/dataset/binary files reported by @DATEx2.
 claude-opus-4-7 | anthropic | 2026-05-01 | s_20260501_skip_drift | SKIP_DIRS now inherits cli._DEFAULT_SKIP_DIRS (canonical baseline) and adds only wiki-specific extras (docs/paper/thesis/dev_notes/examples/runs/benchmark fixtures). Closes the drift between init/manifest/wiki skip lists that cost a real user 25 min + ~$0.30 of LLM calls. Drift guard test in tests/test_cli.py.
 gpt-5 | openai | 2026-08-20 | s_20260820_hardening | align generated log terminology with bounded session cache semantics
 message:
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | skip the (+N more) used_by line
 """
 
 from __future__ import annotations
@@ -260,7 +260,7 @@ def _page_markdown(rel: str, fields: dict) -> str:
         lines.append("")
         for entry in used_by.split("\n"):
             entry = entry.strip()
-            if not entry or _is_placeholder(entry):
+            if not entry or entry.startswith("(+") or _is_placeholder(entry):
                 continue
             if "→" in entry:
                 p, sym = entry.split("→", 1)

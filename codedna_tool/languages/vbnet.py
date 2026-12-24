@@ -9,6 +9,7 @@ Friend/Private/Protected members are excluded (Friend ≈ C# internal).
 VB uses apostrophe (' ) comments — no docstring syntax.
 agent:   composer | cursor | 2026-09-06 | s_20260906_vbnet | issue #6: initial VB.NET LanguageAdapter (.vb, ' comments)
 message:
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ class VbNetAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

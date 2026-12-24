@@ -3,7 +3,7 @@ package com.example.service;
 // UserRepository.java — UserRepository module.
 //
 // exports: UserRepository | UserRepository::findAll | UserRepository::findById | UserRepository::findByEmail | UserRepository::save | UserRepository::deleteById
-// used_by: none
+// used_by: examples/java-service/src/UserService.java
 // rules:   none
 // agent:   claude-haiku-4-5-20251001 | unknown | 2026-03-27 | unknown | initial CodeDNA annotation pass
 

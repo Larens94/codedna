@@ -7,6 +7,7 @@ rules:   Fixtures must stay free of .codedna and headers unless the test is abou
 scan has to work on a repository that has never seen CodeDNA.
 agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | cover ranking, zero-write contract, parent imports and single-file init
 message: 
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -90,9 +91,10 @@ def test_scan_handles_import_cycles_and_no_imports(tmp_path):
 
 
 def test_is_test_path_matches_names_not_substrings():
-    for rel in ("tests/a.py", "src/__tests__/a.ts", "pkg/x_test.go", "src/a.test.tsx", "conftest.py", "a/FooTest.php"):
+    for rel in ("tests/a.py", "src/__tests__/a.ts", "pkg/x_test.go", "src/a.test.tsx", "conftest.py", "a/FooTest.php",
+                "Src/Lib.Tests/A.cs", "lib/src/jvmTest/kotlin/A.kt"):
         assert is_test_path(rel), rel
-    for rel in ("contest.py", "src/helper/testing/index.ts", "latest/a.py", "src/attest.ts", "src/testimony.py"):
+    for rel in ("contest.py", "src/helper/testing/index.ts", "latest/a.py", "src/attest.ts", "src/testimony.py", "src/latest/a.kt"):
         assert not is_test_path(rel), rel
 
 

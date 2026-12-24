@@ -1,7 +1,8 @@
 """scan.py — Read-only first look: most depended-on files with no written rule.
 
-exports: _TEST_DIRS | _TEST_NAME | _RULES_LINE | is_test_path(rel) | scan_report(root, extensions, exclude, top) | render_scan(report)
-used_by: codedna_tool/cli.py → render_scan, scan_report
+exports: _TEST_DIRS | _TEST_DIR_SUFFIX | _TEST_NAME | _RULES_LINE | is_test_path(rel) | scan_report(root, extensions, exclude, top) | render_scan(report)
+used_by: codedna_tool/cli.py → is_test_path, render_scan, scan_report
+         codedna_tool/languages/linker.py → is_test_path
          tests/test_scan.py → is_test_path, render_scan, scan_report
 related: codedna_tool/audit.py — owns the repository scanner and import graph reused here
 rules:   Strictly read-only and must work on a repository that has never seen CodeDNA: this is the
@@ -11,7 +12,8 @@ Report measured facts only (who imports what, whether a rule is written). Never 
 buggy or risky: a missing rule means "nobody wrote it down", not "something is wrong".
 Test files never rank and never count as dependents — they inflate the ranking.
 agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add zero-write hotspot report for first contact with a repository
-message: "import graph only: same-package references (Go, Java) are invisible, so those languages undercount dependents"
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | recognise Foo.Tests, jvmTest and FooTests as test folders; graph now covers same-package references
+message: 
 """
 
 from __future__ import annotations
@@ -24,6 +26,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 _TEST_DIRS = {"test", "tests", "spec", "specs", "__tests__", "testdata", "fixtures"}
+# Foo.Tests (C#), foo-test (Maven), jvmTest / commonTest (Kotlin), FooTests (Swift, Xcode).
+_TEST_DIR_SUFFIX = re.compile(r"(?:[._-][Tt]ests?|[a-z0-9]Tests?)$")
 _TEST_NAME = re.compile(
     r"^(test_.*|conftest|.*_test|.*_spec|.*\.test|.*\.spec|.*Tests?)\.[A-Za-z.]+$"
 )
@@ -37,7 +41,7 @@ def is_test_path(rel: str) -> bool:
              `contest.py` and `latest/` are production code.
     """
     parts = rel.split("/")
-    return any(part.lower() in _TEST_DIRS for part in parts[:-1]) or bool(_TEST_NAME.match(parts[-1]))
+    return any(part.lower() in _TEST_DIRS or _TEST_DIR_SUFFIX.search(part) for part in parts[:-1]) or bool(_TEST_NAME.match(parts[-1]))
 
 
 def _has_written_rule(info) -> bool:
@@ -136,8 +140,8 @@ def render_scan(report: dict[str, Any]) -> str:
     out.append(f"{report['source_files']} source files, {int_shared} imported by other files (tests excluded)")
     if not int_shared:
         out += ["No imports between these files could be resolved, so there is nothing to rank.",
-                "Resolved today: Python, and relative imports in TypeScript/JavaScript and Ruby.",
-                "Go packages, PHP namespaces and require() are often missed.",
+                "Resolved: Python, Go, Java, Kotlin, C#, PHP, Rust, Swift, Ruby, TypeScript/JavaScript.",
+                "VB.NET imports and code found only at run time are not followed.",
                 "", "Nothing was modified."]
         return "\n".join(out)
     if not int_silent:

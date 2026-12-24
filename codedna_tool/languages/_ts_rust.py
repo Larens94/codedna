@@ -11,6 +11,7 @@ funcs populated for pub fn at top-level and inside impl blocks — enables L2 Ru
 agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | initial tree-sitter Rust adapter; fixes critical gap in regex adapter (impl methods not captured)
 claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_002 | add const_item and type_item capture (pub const / pub type were silently missing)
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | add funcs (LangFuncInfo) + full signatures for pub fn at top-level and inside impl; enables L2 Rules: via RustAdapter
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -57,7 +58,7 @@ class TreeSitterRustAdapter(TreeSitterAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

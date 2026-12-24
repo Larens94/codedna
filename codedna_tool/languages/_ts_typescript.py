@@ -9,6 +9,7 @@ Bare exports (type_alias, interface, lexical_declaration) are captured as bare n
 Class methods: only public (no accessibility_modifier or modifier == 'public') are captured.
 agent:   claude-opus-4-6 | anthropic | 2026-04-14 | s_20260414_001 | initial tree-sitter TS/JS adapter
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | replace query-based export extraction with walk() for full signature + LangFuncInfo population (GATE 3 TypeScript)
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -54,7 +55,7 @@ class TreeSitterTypeScriptAdapter(TreeSitterAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

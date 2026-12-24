@@ -6,6 +6,7 @@ used_by: codedna_tool/cli.py → _project_root, doctor_report, impact_report, ve
          codedna_tool/scan.py → _declared_fields, _project_root, _scan_repository, _value
          tests/test_audit.py → doctor_report, impact_report, verify_repository
          tests/test_context.py → verify_repository
+         tests/test_linker.py → _scan_repository, verify_repository
          tests/test_scan.py → verify_repository
 related: codedna_tool/cli.py — owns structural scanners and adapter registry
 codedna_tool/context.py — owns ↳ rule→test link parsing; import it lazily (it imports this module)
@@ -18,8 +19,7 @@ rules_review is a git-blame REVIEW SIGNAL (body newer than rules:/agent: lines) 
 severity "warning" and must never be worded as "the rule is false".
 --changed narrows what is REPORTED, not what is scanned: the import graph still needs every file.
 Git is optional: outside a work tree emit one git_unavailable warning, never raise.
-agent:   gpt-5 | openai | 2026-08-20 | s_20260820_audit | implement structural verification, impact traversal, and installation diagnostics
-gpt-5 | openai | 2026-08-21 | s_20260821_axl | verify native AXL frames before comment-header fallback
+agent:   gpt-5 | openai | 2026-08-21 | s_20260821_axl | verify native AXL frames before comment-header fallback
 claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | add changed-file scoping and git-blame rules review signal to verify
 claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | verify reports rule_test_missing for ↳ links whose test file or test name no longer exists
 claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | fix verify crash on module-level with and false export_drift right after init
@@ -27,6 +27,7 @@ message: "Semantic rule truth is intentionally out of scope until evidence/schem
 message: "@prev: still out of scope — rules_review only proves the body changed after rules:/agent: were last touched."
 message: "block-comment template headers ({{!-- --}}, {{-- --}}) are written by init but not parsed by verify: false missing_header on Laravel and Express"
 message: "--changed still pays a full scan; a persisted per-file scan cache is the next step for million-line repos."
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read capped used_by and BOM files; suffix resolution now lives in cli.build_used_by
 """
 
 from __future__ import annotations
@@ -189,7 +190,7 @@ def rules_review(project_root: Path, rel: str) -> Optional[str]:
     """
     path = project_root / rel
     try:
-        source = path.read_text(encoding="utf-8", errors="replace")
+        source = path.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return None
     lines = source.splitlines()
@@ -245,6 +246,9 @@ def _scan_repository(root: Path, extensions: Optional[list[str]], exclude: list[
     )
     from codedna_tool.languages import get_adapter
 
+    from codedna_tool.languages.linker import reset_index
+
+    reset_index()
     project_root = _project_root(root)
     # Rules: repository exclusions apply even when an agent verifies a subdirectory.
     effective_exclude = list(dict.fromkeys([*exclude, *_read_codedna_excludes(project_root)]))
@@ -262,16 +266,6 @@ def _scan_repository(root: Path, extensions: Optional[list[str]], exclude: list[
             if info.parseable:
                 infos[info.rel] = info
     used_by = build_used_by(infos)
-    # Rules: packages may use their own source root (for example `from models import`).
-    # Resolve those graph keys only when the repo-relative suffix match is unambiguous.
-    for dependency in list(used_by):
-        if dependency in infos:
-            continue
-        matches = [rel for rel in infos if rel.endswith("/" + dependency)]
-        if len(matches) == 1:
-            target = matches[0]
-            for caller, symbols in used_by.pop(dependency).items():
-                used_by.setdefault(target, {})[caller] = symbols
     selected = {
         rel for rel, info in infos.items()
         if info.path == root or (root.is_dir() and root in info.path.parents)
@@ -288,7 +282,7 @@ def _declared_fields(info, extension: str) -> dict[str, str]:
     adapter = get_adapter(extension)
     if adapter is None:
         return {}
-    source = info.path.read_text(encoding="utf-8", errors="replace")
+    source = info.path.read_text(encoding="utf-8-sig", errors="replace")
     native_fields = adapter.parse_codedna_fields(source)
     if native_fields is not None:
         return native_fields
@@ -315,7 +309,7 @@ def _declared_export_names(value: str) -> set[str]:
 
 def _python_symbols(path: Path) -> tuple[set[str], set[str]]:
     """Return every resolvable symbol and required public module exports."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = ast.parse(path.read_text(encoding="utf-8-sig"))
     all_names: set[str] = set()
     public_names: set[str] = set()
     def visit_statements(nodes: list[ast.stmt]) -> None:
@@ -354,7 +348,7 @@ def _declared_caller_paths(value: str) -> set[str]:
     paths = set()
     for line in value.splitlines():
         caller = line.split("→", 1)[0].replace("[cascade]", "").strip()
-        if caller and not caller.startswith("none"):
+        if caller and not caller.startswith(("none", "(+")):
             paths.add(caller)
     return paths
 
@@ -371,7 +365,7 @@ def _resolve_declared_callers(declared: set[str], actual: set[str]) -> set[str]:
 def _python_caller_imports(caller: Path, target_rel: str) -> bool:
     """Confirm a package-root-relative import when the global scanner cannot resolve it."""
     target_module = target_rel.removesuffix("/__init__.py").removesuffix(".py")
-    tree = ast.parse(caller.read_text(encoding="utf-8"))
+    tree = ast.parse(caller.read_text(encoding="utf-8-sig"))
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module:
             imported = node.module.replace(".", "/")
@@ -483,7 +477,8 @@ def verify_repository(root: Path, extensions: Optional[list[str]] = None,
             raw_declared_callers, actual_callers,
         )
         stale_callers = declared_callers - actual_callers
-        missing_callers = actual_callers - declared_callers
+        # Rules: a "(+N more" line means the list was capped on purpose, as for exports.
+        missing_callers = set() if "(+" in declared_used_by else actual_callers - declared_callers
         if not bool_is_changed:
             stale_callers = _mentions(stale_callers, changed)
             missing_callers &= changed
@@ -496,7 +491,7 @@ def verify_repository(root: Path, extensions: Optional[list[str]] = None,
             list_str_links = list_str_links_touching
         elif extension == ".py":
             list_str_links = python_docstring_links(
-                info.path.read_text(encoding="utf-8", errors="replace"))
+                info.path.read_text(encoding="utf-8-sig", errors="replace"))
         else:
             list_str_links = rule_test_links(_value(fields, "rules"))
         for link in list_str_links:

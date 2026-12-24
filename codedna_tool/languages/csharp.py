@@ -7,12 +7,12 @@ Detects public class/interface/enum/struct/record and public methods.
 Namespace-qualified exports: Class::Method for public members.
 Attributes ([Attribute]) before declarations are ignored.
 inject_function_rules uses /// XML doc comments — has_doc inserts <remarks>Rules:, no-doc inserts new <summary>Rules:.
-agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | fixed inject_header: header now inserted before namespace declaration, not between 'namespace Foo' and its '{'; also fixed leading blank line
-claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | GATE 3: add inject_function_rules() — C# XML doc comments (///); has_doc appends <remarks>Rules:, no-doc inserts new <summary>Rules: block
+agent:   claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | GATE 3: add inject_function_rules() — C# XML doc comments (///); has_doc appends <remarks>Rules:, no-doc inserts new <summary>Rules: block
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_secfix | fix ReDoS in _METHOD_RE — nested quantifier (?:[\\w<>\\[\\]?,\\s]+\\s+)+ replaced with non-greedy single group (CodeQL #1099, #1098)
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_codeql | remove unused _NS_RE regex global (dead declaration) — CodeQL #1100
 claude-opus-4-7 | anthropic | 2026-05-02 | s_20260501_codedna_exclude | escape backslashes in the s_20260421_secfix narrative — pre-fix the literal `\\w<>\\[\\]?,\\s` substring fired SyntaxWarning at module import on Python 3.12+ (invalid escape `\\w` in docstring). Doubled the backslashes; behaviour unchanged, this is pure string content.
 message:
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ class CSharpAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

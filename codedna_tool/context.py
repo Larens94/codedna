@@ -5,8 +5,9 @@ used_by: codedna_tool/audit.py → check_rule_test_link, python_docstring_links,
          codedna_tool/cli.py → context_report, hook_payload, render_context
          tests/test_context.py → check_rule_test_link, context_report, hook_payload, render_context, rule_test_links
 related: codedna_tool/audit.py — impact_report walks used_by (who calls me); this walks deps (whom I call)
-rules:   Strictly read-only. context_report scans ONLY the target file and its direct imports —
-never the whole repository — so it stays fast enough for a pre-edit hook on huge repos.
+rules:   Strictly read-only. For Python, TS/JS and Ruby requires only the target and its direct imports are
+parsed. Go, Java, Kotlin, C#, PHP, Rust and Swift need the linker index, which reads every file of
+that language: about 1.3 s on Laravel (1842 files), so installed hooks allow 15 s.
 A rule→test link is a line starting with ↳ inside rules:/Rules: text, written as a
 repo-relative path with optional ::name parts (pytest node-id shape for Python tests).
 check_rule_test_link proves the test EXISTS, never that it passes or covers the rule.
@@ -15,6 +16,7 @@ hook_payload must never raise and never block an edit: any failure returns None.
 A test name cannot contain spaces: the link ends at the first whitespace.
 agent:   claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | add context pack for imported-file rules and verifiable rule→test links
 message: "non-Python deps resolve from the nearest package root found by walking up from the file; unverified on deep polyglot monorepos"
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | reset the linker index; dependencies now include same-package references
 """
 
 from __future__ import annotations
@@ -172,6 +174,9 @@ def context_report(root: Path, target: Path) -> dict[str, Any]:
     """
     from codedna_tool.audit import _project_root
 
+    from codedna_tool.languages.linker import reset_index
+
+    reset_index()
     target = target.resolve()
     project_root = _project_root(root.resolve())
     report: dict[str, Any] = {

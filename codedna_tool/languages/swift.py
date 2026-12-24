@@ -7,6 +7,7 @@ Detects public/open func, class, struct, enum, protocol, typealias.
 Internal (no modifier) and private/fileprivate symbols are excluded.
 agent:   claude-sonnet-4-6 | anthropic | 2026-03-27 | s_20260327_003 | initial Swift adapter
 gpt-5 | openai | 2026-08-20 | s_20260820_hardening | restore Swift registry support and enforce it through adapter tests
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -51,7 +52,7 @@ class SwiftAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

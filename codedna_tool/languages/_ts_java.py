@@ -10,6 +10,7 @@ Return type: first named child before the method name identifier (type_identifie
 agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | initial tree-sitter Java adapter
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | GATE 3: populate funcs with LangFuncInfo + full signatures (return type + params) for each public method
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_msg | _resolve_java_import(): com.example.User → com/example/User.java; wildcard imports dropped
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -69,7 +70,7 @@ class TreeSitterJavaAdapter(TreeSitterAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

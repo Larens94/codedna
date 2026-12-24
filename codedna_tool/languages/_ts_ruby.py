@@ -14,6 +14,7 @@ agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | initial t
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | GATE 3: add funcs (LangFuncInfo) extraction — params from method_parameters, Ruby # comment has_doc via body_statement sibling check
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_codeql | add comment to empty except ValueError (require_relative outside repo_root) — CodeQL #1687
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | fix `require_relative "../x"` losing its used_by edge
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -54,7 +55,7 @@ class TreeSitterRubyAdapter(TreeSitterAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

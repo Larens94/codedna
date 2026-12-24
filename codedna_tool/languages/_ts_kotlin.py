@@ -15,6 +15,7 @@ agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_002 | add objec
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | GATE 3: add funcs (LangFuncInfo) extraction — visibility filter, params, return type, KDoc has_doc via _has_doc_block_above
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_msg | _resolve_kotlin_import(): com.example.UserService → com/example/UserService.kt; star imports dropped
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_secfix | fix potentially uninitialized n in class_declaration walker — always assign n via _t(id_node) if id_node else "" (CodeQL #1700)
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -75,7 +76,7 @@ class TreeSitterKotlinAdapter(TreeSitterAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

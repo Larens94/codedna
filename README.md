@@ -66,7 +66,7 @@ pipx install git+https://github.com/Larens94/codedna.git   # requires Python 3.1
 codedna scan .
 ```
 
-`codedna scan` lists the files the rest of your project depends on most and that have no written rule. No setup, no API key, no file touched. Best on Python and on relative TypeScript/JavaScript and Ruby imports; Go packages, PHP namespaces and `require()` are often missed.
+`codedna scan` lists the files the rest of your project depends on most and that have no written rule. No setup, no API key, no file touched. Works on Python, Go, Java, Kotlin, C#, PHP, Rust, Swift, Ruby and TypeScript/JavaScript, including references inside the same package that need no import. VB.NET imports are not resolved yet.
 
 ### Recommended setup — works with every agent
 

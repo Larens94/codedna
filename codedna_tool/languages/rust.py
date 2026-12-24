@@ -10,6 +10,7 @@ agent:   claude-sonnet-4-6 | anthropic | 2026-03-27 | s_20260327_003 | initial R
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | add inject_function_rules() — injects /// Rules: above pub fn; handles existing /// doc block and no-doc cases
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_secfix | fix ReDoS in _USE_RE — removed nested quantifier (::[...]+)+ (CodeQL #1094)
 message:
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -52,7 +53,7 @@ class RustAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

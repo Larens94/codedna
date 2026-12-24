@@ -8,6 +8,7 @@ Detects {{> partial}} as deps.
 Detects {{#block}} helpers as exports.
 agent:   claude-opus-4-6 | anthropic | 2026-04-01 | s_20260401_001 | initial Handlebars/Mustache adapter
 gpt-5 | openai | 2026-08-20 | s_20260820_hardening | add explicit contract for Handlebars header detection
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -58,7 +59,7 @@ class HandlebarsAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

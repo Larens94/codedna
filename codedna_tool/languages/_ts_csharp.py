@@ -13,6 +13,7 @@ has_doc: prev_named_sibling of method_declaration is 'comment' starting with '//
 agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | initial tree-sitter C# adapter
 claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_002 | fix: use child_by_field_name('name') — first identifier in named_children is the return type not the method name
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | GATE 3: add funcs (LangFuncInfo) extraction — params via parameters field, return type via name_node.prev_named_sibling, has_doc via _has_doc_block_above
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ class TreeSitterCSharpAdapter(TreeSitterAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

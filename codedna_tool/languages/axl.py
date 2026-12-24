@@ -10,6 +10,7 @@ Refresh may replace only module export/used_by frames; symbol frames must remain
 Frame values must be JSON-quoted when generated so pipes, quotes, and backslashes round-trip safely.
 agent:   gpt-5 | openai | 2026-08-21 | s_20260821_axl | implemented native AXL CodeDNA frame parsing and injection
 message: "AX-IR propagation remains a compiler responsibility because the AXL compiler is not present in this repository"
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -138,7 +139,7 @@ class AxlAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
         if not any(_VERSION_RE.match(line) for line in source.splitlines()):

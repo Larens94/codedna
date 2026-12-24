@@ -10,6 +10,7 @@ funcs populated for exported functions/methods — enables L2 Rules: injection v
 agent:   claude-opus-4-6 | anthropic | 2026-04-14 | s_20260414_001 | initial tree-sitter Go adapter
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | replace 5-query approach with walk(); add funcs (LangFuncInfo) + full signatures for exported funcs/methods
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_msg | _resolve_go_import() for relative ./pkg imports; absolute module paths kept as raw strings (go.mod not parsed)
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -57,7 +58,7 @@ class TreeSitterGoAdapter(TreeSitterAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

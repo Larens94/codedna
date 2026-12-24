@@ -8,6 +8,7 @@ used_by: codedna_tool/audit.py → SUPPORTED_EXTENSIONS, get_adapter
          tests/test_integration_langs.py → get_adapter
          tests/test_issues_4_6_7.py → SUPPORTED_EXTENSIONS, get_adapter
          tests/test_language_adapters.py → get_adapter
+         tests/test_linker.py → get_adapter
          tests/test_refresh.py → get_adapter
          tools/validate_manifests.py → get_adapter
 rules:   adapters are stateless; get_adapter returns None for unsupported extensions.

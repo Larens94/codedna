@@ -7,12 +7,12 @@ Detects module/class definitions and public def methods.
 attr_accessor/attr_reader/attr_writer are captured as exports.
 Rails-aware: before_action, scope, has_many captured as metadata (not exports).
 inject_function_rules uses # comment lines — inserts '# Rules:   text' above func.start_line.
-agent:   claude-opus-4-6 | anthropic | 2026-04-14 | s_20260414_002 | fixed nested class/module detection: allow indented class/module, method prefix uses innermost class not first module
-claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | fixed inject_header: no leading blank line when file has no shebang/frozen_string_literal (prefix only added when before is non-empty)
+agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | fixed inject_header: no leading blank line when file has no shebang/frozen_string_literal (prefix only added when before is non-empty)
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | GATE 3: add inject_function_rules() — Ruby # comment Rules: insertion above func.start_line; has_doc and no-doc cases both insert at same position
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_codeql | add comment to empty except ValueError in require_relative dep resolution — CodeQL #1096
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | fix `require_relative "../x"` losing its used_by edge
 message:
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ class RubyAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

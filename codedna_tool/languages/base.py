@@ -1,6 +1,6 @@
 """base.py — Abstract base class for CodeDNA v0.9 language adapters.
 
-exports: repo_relative(candidate, repo_root) | parse_codedna_comment_header(source, comment_prefix) | class LangFuncInfo | class LangFileInfo | class LanguageAdapter
+exports: repo_relative(candidate, repo_root) | parse_codedna_comment_header(source, comment_prefix) | _BLOCK_COMMENTS | parse_block_header(source, block) | refresh_block_header(source, block, exports, used_by) | class LangFuncInfo | class LangFileInfo | class LanguageAdapter
 used_by: codedna_tool/cli.py → parse_codedna_comment_header
          codedna_tool/languages/__init__.py → LanguageAdapter
          codedna_tool/languages/_treesitter.py → LanguageAdapter
@@ -21,14 +21,7 @@ used_by: codedna_tool/cli.py → parse_codedna_comment_header
          codedna_tool/languages/java.py → LangFileInfo, LangFuncInfo, LanguageAdapter
          codedna_tool/languages/jinja.py → LangFileInfo, LanguageAdapter
          codedna_tool/languages/php.py → LangFileInfo, LangFuncInfo, LanguageAdapter
-         codedna_tool/languages/razor.py → LangFileInfo, LanguageAdapter
-         codedna_tool/languages/ruby.py → LangFileInfo, LangFuncInfo, LanguageAdapter, repo_relative
-         codedna_tool/languages/rust.py → LangFileInfo, LanguageAdapter
-         codedna_tool/languages/swift.py → LangFileInfo, LanguageAdapter
-         codedna_tool/languages/typescript.py → LangFileInfo, LangFuncInfo, LanguageAdapter, repo_relative
-         codedna_tool/languages/vbnet.py → LangFileInfo, LanguageAdapter
-         codedna_tool/languages/vue.py → LangFileInfo, LanguageAdapter
-         tests/test_language_adapters.py → LangFuncInfo
+         (+8 more, full list: codedna impact <this file>)
 rules:   All adapters must be stateless (no instance state).
 Resolved import paths MUST go through repo_relative() — an uncollapsed `..` loses the graph edge.
 extract_info() must never raise — return empty defaults on failure.
@@ -36,17 +29,18 @@ inject_header() must be idempotent: if header already present, return source unc
 parse_codedna_comment_header() is the single parser for check, verify, refresh, and wiki.
 _build_header_lines() MUST emit agent: with 5 fields: model-id | provider | YYYY-MM-DD | session_id | narrative.
 Never change the field order in _build_header_lines() — downstream validators parse by position.
-agent:   gpt-5 | openai | 2026-08-21 | s_20260821_axl | add native structured-annotation extension points for AXL
-gpt-5 | openai | 2026-08-27 | s_20260827_header_parser | centralize comment-header parsing and accept compact PHPDoc/JSDoc blocks without leading stars
+agent:   gpt-5 | openai | 2026-08-27 | s_20260827_header_parser | centralize comment-header parsing and accept compact PHPDoc/JSDoc blocks without leading stars
 claude-opus | anthropic | 2026-09-03 | s_20260903_singleline_block | single-line /** */ no longer leaves parse_codedna_comment_header in block mode (refresh deleted code)
 composer | cursor | 2026-09-06 | s_20260906_php_mixed | has_codedna_header scans full source (no 16KB cut) to prevent PHP mixed-file duplicates
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add repo_relative(): one place that collapses `..` in resolved import paths
 message:
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | shared parser and refresher for template block-comment headers
 """
 
 from __future__ import annotations
 
 import os
+import re
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -159,6 +153,74 @@ def parse_codedna_comment_header(source: str, comment_prefix: str) -> dict[str, 
     return fields
 
 
+# Template comments are one block, not one prefix per line: {prefix: (opener, closer)}.
+_BLOCK_COMMENTS = {
+    "<!--": ("<!--", "-->"), "{{--": ("{{--", "--}}"), "{{!--": ("{{!--", "--}}"),
+    "{#": ("{#", "#}"), "<%#": ("<%#", "%>"), "@*": ("@*", "*@"),
+}
+
+
+def _find_block_header(source: str, block: tuple[str, str]) -> tuple[int, int] | None:
+    """Return the character range of the first template comment that holds CodeDNA fields."""
+    start = source.find(block[0])
+    while start != -1:
+        end = source.find(block[1], start + len(block[0]))
+        if end == -1:
+            return None
+        if re.search(r"^[\s#*-]*(?:exports|rules):", source[start:end], re.MULTILINE):
+            return start, end
+        start = source.find(block[0], end)
+    return None
+
+
+def parse_block_header(source: str, block: tuple[str, str]) -> dict[str, str] | None:
+    """Parse a header written inside one template comment such as <!-- --> or {{-- --}}.
+
+    Rules:   Field text keeps its continuation lines; decoration (--, #, *) is stripped.
+    """
+    span = _find_block_header(source, block)
+    if span is None:
+        return None
+    lines = source[span[0] + len(block[0]):span[1]].splitlines()
+    fields = {"first_line": lines[0].strip()}
+    current = ""
+    for line in lines[1:]:
+        text = re.sub(r"^\s*(?:--|[#*])?\s*", "", line).rstrip()
+        match = re.match(r"(exports|used_by|related|wiki|rules|agent|message):", text)
+        if match:
+            current = match.group(1)
+            # Rules: repeated agent:/message: lines are history — accumulate, never overwrite.
+            fields[current] = f"{fields[current]}\n{text}" if current in fields else text
+        elif current and text:
+            fields[current] += "\n" + text
+    return fields
+
+
+def refresh_block_header(source: str, block: tuple[str, str], exports: str, used_by: str) -> str | None:
+    """Replace only exports: and used_by: inside a template comment header.
+
+    Rules:   Every other header line and all template markup stay byte-identical.
+    """
+    span = _find_block_header(source, block)
+    if span is None:
+        return None
+    result: list[str] = []
+    skipping = False
+    for line in source[span[0]:span[1]].split("\n"):
+        match = re.match(r"(\s*(?:--|[#*])?\s*)(exports|used_by|related|wiki|rules|agent|message):", line)
+        if match:
+            skipping = match.group(2) in {"exports", "used_by"}
+            if skipping:
+                value = exports if match.group(2) == "exports" else used_by
+                result.append(f"{match.group(1)}{match.group(2)}: {value}")
+                continue
+        elif not line.strip():
+            skipping = False
+        if not skipping:
+            result.append(line)
+    return source[:span[0]] + "\n".join(result) + source[span[1]:]
+
+
 @dataclass
 class LangFuncInfo:
     """Info about a public function/method in a non-Python source file (for L2 Rules:)."""
@@ -239,8 +301,10 @@ class LanguageAdapter(ABC):
         Rules:   Return None for ordinary comment-based languages so callers use the
                  canonical comment parser. Native-frame adapters must return raw field
                  values keyed by exports, used_by, related, rules, agent, and message.
+                 Template languages (prefix listed in _BLOCK_COMMENTS) are handled here.
         """
-        return None
+        block = _BLOCK_COMMENTS.get(self.comment_prefix)
+        return parse_block_header(source, block) if block else None
 
     def refresh_header(self, source: str, exports: str, used_by: str) -> str | None:
         """Refresh native structured exports and used_by fields.
@@ -248,7 +312,8 @@ class LanguageAdapter(ABC):
         Rules:   Return None for comment-based languages. Native implementations must
                  preserve semantic and symbol-level annotations byte-for-byte.
         """
-        return None
+        block = _BLOCK_COMMENTS.get(self.comment_prefix)
+        return refresh_block_header(source, block, exports, used_by) if block else None
 
     @staticmethod
     def _detect_provider(model_id: str) -> str:

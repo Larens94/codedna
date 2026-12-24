@@ -9,6 +9,7 @@ Detects <partial>, <component> tag helpers as deps.
 agent:   claude-opus-4-6 | anthropic | 2026-04-01 | s_20260401_001 | initial Razor template adapter
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_codeql | remove unused _USING_RE regex global (dead declaration) — CodeQL #1660
 gpt-5 | openai | 2026-08-20 | s_20260820_hardening | add explicit contract for Razor header detection
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -64,7 +65,7 @@ class RazorAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

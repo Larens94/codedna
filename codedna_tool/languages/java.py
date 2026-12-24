@@ -9,12 +9,12 @@ Kotlin: detects class/object/fun/val/const at top level and public members.
 Annotations (@Override, @SpringBootApplication etc.) are not captured as exports.
 inject_function_rules uses JavaDoc /** ... */ blocks (same style as JSDoc/PHPDoc).
 KotlinAdapter.inject_function_rules uses KDoc /** */ style — same block format as JavaDoc.
-agent:   claude-sonnet-4-6 | anthropic | 2026-03-27 | s_20260327_003 | initial Java + Kotlin adapters
-claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | fixed double blank line: strip leading newlines from after before reassembling, both JavaAdapter and KotlinAdapter
+agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | fixed double blank line: strip leading newlines from after before reassembling, both JavaAdapter and KotlinAdapter
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | add inject_function_rules() to JavaAdapter — JavaDoc Rules: injection; handles existing doc block and no-doc cases
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | add inject_function_rules() to KotlinAdapter — KDoc Rules: injection; same /** */ block format as JavaDoc
 gpt-5 | openai | 2026-08-20 | s_20260820_hardening | document Kotlin extraction rules for full L2 dogfooding coverage
 message:
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ class JavaAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 
@@ -189,7 +189,7 @@ class KotlinAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

@@ -8,12 +8,12 @@ Laravel-aware: detects Route facades, controller methods, Eloquent model fillabl
 Phalcon-aware: detects extends Controller/Model, $router->add, $di->set/setShared.
 PHP uses block comments (/** ... */ or /* ... */); single-line uses //.
 inject_header uses single-line // comments to avoid conflict with PHPDoc blocks.
-agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_005 | remove unused ns_prefix/namespace dead code (ruff F841)
-claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_php | fix _resolve_use: lowercase-first candidate order + resolve() for real fs path — fixes macOS case-insensitive match returning App/ instead of app/ (Laravel PSR-4 convention)
+agent:   claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_php | fix _resolve_use: lowercase-first candidate order + resolve() for real fs path — fixes macOS case-insensitive match returning App/ instead of app/ (Laravel PSR-4 convention)
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_php2 | GATE 3: add inject_function_rules() — injects PHPDoc Rules: above public methods; handles existing PHPDoc (append before */) and no-doc (new block)
 claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_codeql | remove unused regex globals _NAMESPACE_RE and _PHALCON_EXTENDS_RE (dead declarations) — CodeQL #1662, #1690
 composer | cursor | 2026-09-06 | s_20260906_php_mixed | issue #4: inject_header keeps annotations inside PHP tags for mixed HTML/PHP
 message:
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ class PhpAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

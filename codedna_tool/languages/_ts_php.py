@@ -14,6 +14,7 @@ Return type node is the FIRST named_child after formal_parameters that is NOT co
 agent:   claude-sonnet-4-6 | anthropic | 2026-04-16 | s_20260416_001 | initial tree-sitter PHP adapter
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_php2 | GATE 3: populate funcs list with LangFuncInfo for each public method — enables L2 PHPDoc Rules: injection
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | full signatures, PHP 8 attributes, enum cases, constructor injection deps, AST-based doc detection
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -65,7 +66,7 @@ class TreeSitterPhpAdapter(TreeSitterAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

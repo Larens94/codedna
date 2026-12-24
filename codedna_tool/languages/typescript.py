@@ -6,12 +6,12 @@ rules:   regex-based only — never parse TS/JS AST (no Node.js dependency).
 Detects exports via 'export function', 'export class', 'export const', 'export default'.
 Import resolution is path-only (relative imports starting with '.' or './').
 inject_function_rules uses JSDoc /** ... */ blocks (same style as PHPDoc).
-agent:   claude-sonnet-4-6 | anthropic | 2026-03-27 | s_20260327_002 | CodeDNA v0.9 compliance pass: added session_id to agent: field, added Rules: docstrings to extract_info and inject_header
-claude-opus | anthropic | 2026-09-03 | s_20260903_nodenext | resolve NodeNext `./x.js` imports to x.ts/x.tsx so used_by: is populated
+agent:   claude-opus | anthropic | 2026-09-03 | s_20260903_nodenext | resolve NodeNext `./x.js` imports to x.ts/x.tsx so used_by: is populated
 claude-opus-4-6 | anthropic | 2026-04-14 | s_20260414_002 | fixed _resolve_import: check is_file() not exists() to avoid resolving directories as files
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | add inject_function_rules() — JSDoc Rules: injection; handles existing doc block (append before */) and no-doc (new /** */ block)
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | fix `../` imports never matching a graph key (hono types.ts showed 5 of 48 importers)
 message:
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ class TypeScriptAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 

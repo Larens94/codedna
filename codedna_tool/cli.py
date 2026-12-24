@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """cli.py — CodeDNA v0.9 annotation tool: init, update, check, install.
 
-exports: HAS_LITELLM | HAS_ANTHROPIC | class FuncInfo | class FileInfo | scan_file(path, repo_root) | scan_file_lang(path, repo_root, adapter) | build_used_by(infos) | build_ast_skeleton(source, rel) | class LLM | _EXPORTS_CAP | _CODEDNA_FIELD_RE | build_module_docstring(info, ub, rules, model_id) | inject_module_docstring(source, docstring) | inject_function_rules(source, func, rules_text) | _DEFAULT_SKIP_DIRS | collect_files(target, exclude, extensions) | run_lang_files(target, extensions, repo_root, exclude, model, dry_run, force, no_llm, verbose, api_key) | run(target, levels, model, dry_run, exclude, force, no_llm, only_public, verbose, api_key, repo_root, extensions) | cmd_refresh(target, repo_root, exclude, dry_run, verbose) | cmd_check(target, repo_root, exclude, verbose, extensions) | (+15 more)
+exports: HAS_LITELLM | HAS_ANTHROPIC | class FuncInfo | class FileInfo | scan_file(path, repo_root) | scan_file_lang(path, repo_root, adapter) | build_used_by(infos) | build_ast_skeleton(source, rel) | class LLM | _EXPORTS_CAP | _USED_BY_CAP | _CODEDNA_FIELD_RE | build_module_docstring(info, ub, rules, model_id) | inject_module_docstring(source, docstring) | inject_function_rules(source, func, rules_text) | _DEFAULT_SKIP_DIRS | collect_files(target, exclude, extensions) | run_lang_files(target, extensions, repo_root, exclude, model, dry_run, force, no_llm, verbose, api_key) | run(target, levels, model, dry_run, exclude, force, no_llm, only_public, verbose, api_key, repo_root, extensions) | cmd_refresh(target, repo_root, exclude, dry_run, verbose) | (+16 more)
 used_by: codedna_tool/audit.py → _auto_detect_extensions, _get_extension, _normalize_extensions, _parse_existing_docstring, _parse_lang_header, _read_codedna_excludes, build_used_by, collect_files, scan_file, scan_file_lang
          codedna_tool/context.py → _get_extension, scan_file, scan_file_lang
+         codedna_tool/languages/linker.py → _DEFAULT_SKIP_DIRS
          codedna_tool/scan.py → _get_extension
          codedna_tool/wiki.py → _DEFAULT_SKIP_DIRS, _parse_existing_docstring, _parse_lang_header
          tests/test_audit.py → run
@@ -11,6 +12,7 @@ used_by: codedna_tool/audit.py → _auto_detect_extensions, _get_extension, _nor
          tests/test_context.py → cmd_refresh
          tests/test_issues_4_6_7.py → _TOOL_FILES, _detect_ai_tools
          tests/test_language_adapters.py → collect_files
+         tests/test_linker.py → _USED_BY_CAP, _fmt_used_by, run_lang_files
          tests/test_refresh.py → _parse_existing_docstring, _parse_lang_header, _rebuild_docstring, _rebuild_lang_header, _replace_lang_header
 wiki:    docs/wiki/cli.md
 rules:   L2 uses Python AST for .py and adapter-provided function metadata for supported source languages.
@@ -24,11 +26,11 @@ _parse_lang_header accepts BOTH single-line (// #) AND docblock (/** * */) heade
 LiteLLM and provider SDKs must be imported only when LLM() is instantiated.
 NEVER print `pip install codedna`: that PyPI name belongs to an unrelated project — use the git URL.
 Installed hooks must degrade to a no-op when the codedna CLI is not on PATH — never block an edit.
-agent:   claude-opus | anthropic | 2026-09-03 | s_20260903_refresh_body | refresh preserves Python docstring prose body and parses the raw slice
-claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | wire verify --changed/--base/--review-rules; summary counts errors and warnings separately
+agent:   claude-fable-5-2 | anthropic | 2026-12-18 | s_20261218_scope | wire verify --changed/--base/--review-rules; summary counts errors and warnings separately
 claude-fable-5-2 | anthropic | 2026-12-22 | s_20261222_context | add `context` command and make the installed Claude PreToolUse hook call `codedna context --hook`
 claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | installed pre-commit hook no longer suggests the unrelated PyPI package
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add scan command; init on one file or subdirectory builds used_by from the whole project
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | byte-safe _write_source, used_by capped at 20, source-root suffix resolution shared in build_used_by
 AST for structure (exports, used_by, candidates). Python only.
 LLM only for semantic content (rules:, function Rules:).
 Language adapters for non-Python files (TypeScript, Go, …) via languages/ package.
@@ -216,7 +218,7 @@ def scan_file(path: Path, repo_root: Path) -> FileInfo:
     """
     rel = str(path.relative_to(repo_root))
     try:
-        source = path.read_text(encoding="utf-8", errors="replace")
+        source = path.read_text(encoding="utf-8-sig", errors="replace")
         tree = ast.parse(source)
     except (SyntaxError, UnicodeDecodeError):
         return FileInfo(
@@ -382,7 +384,10 @@ def scan_file_lang(path: Path, repo_root: Path, adapter) -> FileInfo:
              has_codedna is detected by adapter.has_codedna_header() instead.
     """
     lang_info = adapter.extract_info(path, repo_root)
-    deps_dict = {dep: [] for dep in lang_info.deps}
+    # Rules: adapters return raw import strings; this is the single place they become file paths,
+    # so every command (init, refresh, verify, impact, context, scan) sees the same graph.
+    from codedna_tool.languages.linker import link_deps
+    deps_dict = {dep: [] for dep in link_deps(path, repo_root, lang_info.deps)}
     return FileInfo(
         path=lang_info.path,
         rel=lang_info.rel,
@@ -399,11 +404,26 @@ def build_used_by(infos: dict[str, FileInfo]) -> dict[str, dict[str, list[str]]]
     """Invert deps graph → {file: {importer: [symbols]}}.
 
     Rules:   Preserve imported symbol lists; callers format empty lists as file-only dependencies.
+             Packages and templates may use their own source root (`from models import`,
+             `@include('partials.row')`): resolve such keys only when exactly one file ends
+             with that path. This MUST stay here, shared by init, refresh and verify — when only
+             verify did it, it reported drift that refresh could not fix.
+             ↳ tests/test_linker.py::test_init_and_verify_agree_on_source_root_imports
     """
     used_by: dict[str, dict] = {}
     for rel, info in infos.items():
         for dep, syms in info.deps.items():
             used_by.setdefault(dep, {})[rel] = syms
+    by_name: dict[str, list[str]] = {}
+    for rel in infos:
+        by_name.setdefault(rel.rsplit("/", 1)[-1], []).append(rel)
+    for dependency in [dep for dep in used_by if dep not in infos]:
+        matches = [rel for rel in by_name.get(dependency.rsplit("/", 1)[-1], [])
+                   if rel.endswith("/" + dependency)]
+        if len(matches) == 1:
+            for caller, symbols in used_by.pop(dependency).items():
+                if caller != matches[0]:
+                    used_by.setdefault(matches[0], {}).setdefault(caller, symbols)
     return used_by
 
 
@@ -793,13 +813,51 @@ def _fmt_exports(exports: list[str]) -> str:
     return " | ".join(exports[:_EXPORTS_CAP]) + f" | (+{len(exports) - _EXPORTS_CAP} more)"
 
 
+_USED_BY_CAP = 20  # max callers listed in a header — every reader pays for these lines
+
+
 def _fmt_used_by(ub: dict[str, list[str]]) -> str:
+    """Render callers for a header, capped at _USED_BY_CAP.
+
+    Rules:   Keep the "(+N more" marker: verify reads it as "capped on purpose", not as drift.
+             Production callers come before tests, they are the ones a change can break.
+    """
+    from codedna_tool.scan import is_test_path
+
     if not ub:
         return "none"
+    callers = sorted(ub)
+    if len(callers) > _USED_BY_CAP:
+        callers = sorted(callers, key=lambda caller: (is_test_path(caller), caller))[:_USED_BY_CAP]
     lines = []
-    for importer, syms in sorted(ub.items()):
+    for importer in callers:
+        syms = ub[importer]
         lines.append(f"{importer} → {', '.join(syms)}" if syms else importer)
+    if len(ub) > len(callers):
+        lines.append(f"(+{len(ub) - len(callers)} more, full list: codedna impact <this file>)")
     return lines[0] if len(lines) == 1 else "\n         ".join(lines)
+
+
+def _write_source(path: Path, content: str) -> None:
+    """Write an annotated source file, keeping its byte order mark and line endings.
+
+    Rules:   Annotating MUST change only the header. Sources are read BOM-free with universal
+             newlines, so both are restored here from the original bytes; a file that is not
+             valid UTF-8 is left untouched because decoding it already lost characters.
+             ↳ tests/test_linker.py::test_annotating_keeps_bom_and_crlf
+             ↳ tests/test_linker.py::test_non_utf8_source_is_never_rewritten
+    """
+    raw = path.read_bytes()
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError:
+        print(f"  SKIP  {path} (not UTF-8, left unchanged)", file=sys.stderr)
+        return
+    if b"\r\n" in raw and raw.count(b"\r\n") * 2 > raw.count(b"\n"):
+        content = content.replace("\r\n", "\n").replace("\n", "\r\n")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        content = "\ufeff" + content
+    atomic_write_text(path, content)
 
 
 def _purpose(rel: str, existing: Optional[str]) -> str:
@@ -1184,6 +1242,8 @@ def run_lang_files(
     annotated = 0
     llm_calls = 0
 
+    from codedna_tool.languages.linker import reset_index
+    reset_index()
     # Build cross-file used_by graph for all non-Python files before annotating.
     lang_infos: dict[str, FileInfo] = {}
     for path in lang_files:
@@ -1216,7 +1276,7 @@ def run_lang_files(
                 print(f"  skip (annotated)   {info.rel}")
             continue
 
-        source = path.read_text(encoding="utf-8", errors="replace")
+        source = path.read_text(encoding="utf-8-sig", errors="replace")
         exports_str = _fmt_exports(info.exports)
         used_by_str = _fmt_used_by(ub_graph_lang.get(info.rel, {}))
 
@@ -1237,7 +1297,7 @@ def run_lang_files(
 
         if new_source != source:
             if not dry_run:
-                atomic_write_text(path, new_source)
+                _write_source(path, new_source)
             annotated += 1
             if verbose:
                 print(f"  L1  {info.rel}  exports: {exports_str[:60]}")
@@ -1255,14 +1315,14 @@ def run_lang_files(
 
             if rules_map:
                 # Apply bottom-to-top to preserve line numbers
-                current_source = path.read_text(encoding="utf-8", errors="replace")
+                current_source = path.read_text(encoding="utf-8-sig", errors="replace")
                 sorted_funcs = sorted(info.funcs, key=lambda f: f.start_line, reverse=True)
                 for func in sorted_funcs:
                     r = rules_map.get(func.name, "SKIP")
                     if r and r != "SKIP":
                         current_source = adapter.inject_function_rules(current_source, func, r)
                 if not dry_run:
-                    atomic_write_text(path, current_source)
+                    _write_source(path, current_source)
                 if verbose:
                     n_injected = sum(1 for f in info.funcs if rules_map.get(f.name, "SKIP") != "SKIP")
                     print(f"  L2  {info.rel}  {n_injected} Rules: injected")
@@ -1353,7 +1413,7 @@ def run(
     l1_count = l2_count = llm_calls = 0
 
     for rel, info in sorted(infos.items()):
-        source = info.path.read_text(encoding="utf-8", errors="replace")
+        source = info.path.read_text(encoding="utf-8-sig", errors="replace")
         modified = source
         file_changed = False
 
@@ -1432,7 +1492,7 @@ def run(
         # Write
         if file_changed and modified != source:
             if not dry_run:
-                atomic_write_text(info.path, modified)
+                _write_source(info.path, modified)
 
     # Non-Python languages
     if any(e != ".py" for e in all_exts):
@@ -1657,6 +1717,8 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
     if repo_root is None:
         repo_root = target if target.is_dir() else target.parent
 
+    from codedna_tool.languages.linker import reset_index
+    reset_index()
     # Scan all Python files in project for complete dependency graph
     all_py = collect_files(repo_root, exclude, extensions=[".py"])
 
@@ -1724,7 +1786,7 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
             if adapter is None:
                 skipped += 1
                 continue
-            source = info.path.read_text(encoding="utf-8", errors="replace")
+            source = info.path.read_text(encoding="utf-8-sig", errors="replace")
             fields = adapter.parse_codedna_fields(source)
             native_header = fields is not None
             if fields is None:
@@ -1761,7 +1823,7 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
                 new_source = _replace_lang_header(source, fields, new_header)
 
             if not dry_run:
-                atomic_write_text(info.path, new_source)
+                _write_source(info.path, new_source)
 
             updated += 1
             changes = []
@@ -1806,11 +1868,11 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
         new_docstring = _rebuild_docstring(old_fields, new_exports, new_used_by)
 
         # Replace in source
-        source = info.path.read_text(encoding="utf-8", errors="replace")
+        source = info.path.read_text(encoding="utf-8-sig", errors="replace")
         new_source = inject_module_docstring(source, new_docstring)
 
         if not dry_run:
-            atomic_write_text(info.path, new_source)
+            _write_source(info.path, new_source)
 
         updated += 1
         if verbose or True:  # always show updates
@@ -1904,7 +1966,7 @@ def cmd_check(target: Path, repo_root: Optional[Path], exclude: list[str], verbo
         if adapter is None:
             continue
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             continue
         rel = str(path.relative_to(effective_root))

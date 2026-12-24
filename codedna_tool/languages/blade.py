@@ -9,6 +9,7 @@ Detects @section, @slot, @yield as exports.
 agent:   claude-opus-4-6 | anthropic | 2026-04-01 | s_20260401_001 | initial Blade template adapter
 claude-opus-4-6 | anthropic | 2026-04-18 | s_20260418_gate2 | fix agent field: use _detect_provider() instead of hardcoded 'unknown'
 gpt-5 | openai | 2026-08-20 | s_20260820_hardening | add explicit contract for Blade header detection
+claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
 """
 
 from __future__ import annotations
@@ -63,7 +64,7 @@ class BladeAdapter(LanguageAdapter):
         """
         rel = str(path.relative_to(repo_root))
         try:
-            source = path.read_text(encoding="utf-8", errors="replace")
+            source = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
             return LangFileInfo(path=path, rel=rel, parseable=False)
 
