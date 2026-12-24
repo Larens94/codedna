@@ -33,14 +33,6 @@ agent_sessions:
   - agent: "claude-opus-5-6"
     provider: "anthropic"
     date: "2026-12-24"
-    session_id: "s_20261224_scan"
-    task: "Add codedna scan and remove fictional challenge rows"
-    changed: ["CHANGELOG.md","README-it.md","README.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/languages/_ts_ruby.py","codedna_tool/languages/base.py","codedna_tool/languages/ruby.py","codedna_tool/languages/typescript.py","docs/challenge-board.json","docs/challenge-ranking.html","docs/challenge.html","examples/typescript-api/src/models/user.ts","examples/typescript-api/src/utils/format.ts","tests/test_docs.py","codedna_tool/scan.py","tests/test_scan.py"]
-    visited: ["codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/languages/base.py","codedna_tool/languages/typescript.py","codedna_tool/languages/_ts_typescript.py","codedna_tool/languages/ruby.py","codedna_tool/languages/_ts_ruby.py","docs/challenge-board.json","docs/challenge-ranking.html","docs/challenge.html","tests/test_docs.py"]
-    message: "scan ranks imported files without rules, read-only. Fixed ../ imports missing from the TS/JS and Ruby graph, and init on one file writing used_by: none. Open: scan resolves no imports on Express (require), gin (Go packages), Laravel (PSR-4 under src/); TS re-exports are not edges; block-comment template headers still fail verify."
-  - agent: "claude-opus-5-6"
-    provider: "anthropic"
-    date: "2026-12-24"
     session_id: "s_20261224_langs"
     task: "Resolve dependencies for ten more language families"
     changed: ["CHANGELOG.md","README.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/context.py","codedna_tool/languages/__init__.py","codedna_tool/languages/_ts_csharp.py","codedna_tool/languages/_ts_go.py","codedna_tool/languages/_ts_java.py","codedna_tool/languages/_ts_kotlin.py","codedna_tool/languages/_ts_php.py","codedna_tool/languages/_ts_ruby.py","codedna_tool/languages/_ts_rust.py","codedna_tool/languages/_ts_typescript.py","codedna_tool/languages/axl.py","codedna_tool/languages/base.py","codedna_tool/languages/blade.py","codedna_tool/languages/csharp.py","codedna_tool/languages/erb.py","codedna_tool/languages/go.py","codedna_tool/languages/handlebars.py","codedna_tool/languages/java.py","codedna_tool/languages/jinja.py","codedna_tool/languages/php.py","codedna_tool/languages/razor.py","codedna_tool/languages/ruby.py","codedna_tool/languages/rust.py","codedna_tool/languages/swift.py","codedna_tool/languages/typescript.py","codedna_tool/languages/vbnet.py","codedna_tool/languages/vue.py","codedna_tool/scan.py","codedna_tool/wiki.py","examples/java-service/src/User.java","examples/java-service/src/UserRepository.java","examples/php-laravel/app/Http/Controllers/OrderController.php","examples/php-laravel/app/Models/Order.php","examples/rust-cli/src/parser.rs","tests/test_scan.py","codedna_tool/languages/linker.py","tests/test_linker.py"]
@@ -70,3 +62,11 @@ agent_sessions:
     changed: ["CHANGELOG.md","README-it.md","README.md","codedna_tool/audit.py","codedna_tool/cli.py","codedna_tool/context.py","codedna_tool/hooks.py","codedna_tool/languages/base.py","codedna_tool/languages/linker.py","codedna_tool/languages/vbnet.py","integrations/README.md","tests/test_hooks.py","tests/test_linker.py"]
     visited: ["codedna_tool/languages/linker.py","codedna_tool/hooks.py","codedna_tool/context.py","codedna_tool/cli.py"]
     message: "Real agent programs were run against a scripted local model. Cursor still untested. Rust on clap is 85/75: method calls and derive output need type inference."
+  - agent: "claude-opus-5-6"
+    provider: "anthropic"
+    date: "2026-12-24"
+    session_id: "s_20261224_cleanup"
+    task: "Remove superseded hook scripts"
+    changed: ["integrations/README.md","CHANGELOG.md"]
+    visited: ["integrations/README.md","codedna_tool/cli.py"]
+    message: "Removed the four old hook folders under integrations/ at the owner's request; codedna install writes hooks from hooks.py."

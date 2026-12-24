@@ -1,6 +1,6 @@
 """test_linker.py — Import resolution per language, header size and byte-safe writes.
 
-exports: CASES | test_edges_point_to_declaring_files(tmp_path, language) | test_init_then_verify_is_clean(tmp_path, language) | test_production_code_never_links_to_tests(tmp_path) | test_reset_index_sees_new_files(tmp_path) | test_used_by_is_capped_production_first_and_verifies(tmp_path) | test_annotating_keeps_bom_and_crlf(tmp_path) | test_non_utf8_source_is_never_rewritten(tmp_path) | test_template_header_is_verified_and_refreshed_in_place(tmp_path, name, extension) | test_init_and_verify_agree_on_source_root_imports(tmp_path) | test_second_refresh_changes_nothing(tmp_path, capsys) | test_focused_lookup_equals_full_index(tmp_path, monkeypatch, language, parallel) | test_parallel_scan_equals_plain_scan(tmp_path, monkeypatch) | test_one_deeply_nested_file_does_not_stop_the_scan(tmp_path) | test_super_inside_inline_module_means_the_same_file(tmp_path) | test_empty_file_read_first_is_harmless(tmp_path, extension)
+exports: CASES | test_edges_point_to_declaring_files(tmp_path, language) | test_init_then_verify_is_clean(tmp_path, language) | test_production_code_never_links_to_tests(tmp_path) | test_reset_index_sees_new_files(tmp_path) | test_used_by_is_capped_production_first_and_verifies(tmp_path) | test_annotating_keeps_bom_and_crlf(tmp_path) | test_non_utf8_source_is_never_rewritten(tmp_path) | test_template_header_is_verified_and_refreshed_in_place(tmp_path, name, extension) | test_init_and_verify_agree_on_source_root_imports(tmp_path) | test_second_refresh_changes_nothing(tmp_path, capsys) | test_focused_lookup_equals_full_index(tmp_path, monkeypatch, language, parallel) | test_parallel_scan_equals_plain_scan(tmp_path, monkeypatch) | test_one_deeply_nested_file_does_not_stop_the_scan(tmp_path) | test_super_inside_inline_module_means_the_same_file(tmp_path) | test_empty_file_read_first_is_harmless(tmp_path, extension) | test_rust_sources_without_cargo_toml(tmp_path)
 used_by: none
 rules:   Each language case builds a tiny repo and asserts exact file edges, including the ones that
 must NOT exist. Accuracy on real repositories was measured against compilers, not here.
@@ -287,3 +287,10 @@ def test_empty_file_read_first_is_harmless(tmp_path, extension):
     path = tmp_path / f"empty{extension}"
     path.write_text("")
     assert type(get_adapter(extension))().extract_info(path, tmp_path).parseable
+
+
+def test_rust_sources_without_cargo_toml(tmp_path):
+    _write(tmp_path, {"src/main.rs": "mod parser;\nmod view;\n", "src/parser.rs": "pub struct Row;\n",
+                      "src/view.rs": "use crate::parser::Row;\n"})
+    assert _edges(tmp_path, ".rs") == {("src/main.rs", "src/parser.rs"), ("src/main.rs", "src/view.rs"),
+                                       ("src/view.rs", "src/parser.rs")}

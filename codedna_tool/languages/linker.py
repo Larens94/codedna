@@ -766,6 +766,11 @@ class _Index:
             target = os.path.normpath(os.path.join(base, custom.group(1) if custom else "src/lib.rs"))
             if name and target in self.all:
                 libraries[name.group(1).replace("-", "_")] = target
+        # Sources without a Cargo.toml (examples, snippets): lib.rs or main.rs still starts a crate.
+        packages = [os.path.dirname(rel) for rel in self.manifests.get("Cargo.toml", [])]
+        roots += [(os.path.dirname(file), file) for file in self.by_ext.get(".rs", [])
+                  if os.path.basename(file) in {"lib.rs", "main.rs"}
+                  and not any(not base or file.startswith(base + "/") for base in packages)]
         return sorted(roots, key=lambda item: -len(item[0])), libraries
 
     @staticmethod

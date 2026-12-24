@@ -2,6 +2,7 @@
 //
 // exports: Record | parse_csv | filter_records
 // used_by: examples/rust-cli/src/formatter.rs
+//         examples/rust-cli/src/main.rs
 // rules:   none
 // agent:   claude-haiku-4-5-20251001 | unknown | 2026-03-27 | unknown | initial CodeDNA annotation pass
 

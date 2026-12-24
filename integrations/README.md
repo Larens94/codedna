@@ -44,7 +44,3 @@ codedna install --tools cursor codex   # or name them
 3. Check that `.codedna` exists in the project root. Without it the hooks stay silent.
 4. Codex: open `/hooks` and approve the CodeDNA entries.
 5. Copilot, Cline, Gemini CLI: the folder must be trusted. For Cline without a terminal set `CLINE_TRUST_WORKSPACE=1`.
-
-## Older script-based hooks
-
-`cursor-hooks/`, `copilot-hooks/`, `cline-hooks/` and `opencode-plugin/` in this folder are the previous integration and are no longer installed. The Cursor scripts were copied without the `hooks.json` that starts them, and the Cline scripts had a `.sh` extension that Cline does not look for.

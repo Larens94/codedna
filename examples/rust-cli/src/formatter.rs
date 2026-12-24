@@ -1,7 +1,7 @@
 // formatter.rs — formatter module.
 //
 // exports: format_report | format_summary
-// used_by: none
+// used_by: examples/rust-cli/src/main.rs
 // rules:   none
 // agent:   claude-haiku-4-5-20251001 | unknown | 2026-03-27 | unknown | initial CodeDNA annotation pass
 
