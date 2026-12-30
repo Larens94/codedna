@@ -4,12 +4,12 @@ exports: PYTHON | run_codedna() | class TestRefresh | class TestRelativeImports 
 used_by: none
 rules:   Tests verify that refresh updates exports/used_by without touching rules/agent/message.
 Tests also verify Python relative imports (from .module) are resolved correctly.
-agent:   claude-opus-4-6 | anthropic | 2026-04-21 | s_20260421_wiki | add TestWikiField — 4 tests for the experimental wiki: pointer field (parse, rebuild, refresh preservation, opt-in absence)
-claude-sonnet-4-6 | anthropic | 2026-04-22 | s_20260422_refresh | add TestRefreshPreservesLLMAnnotations — 3 regression tests for bug where refresh degraded real annotations to "none" on PHP config + Python files with no AST importers
+agent:   claude-sonnet-4-6 | anthropic | 2026-04-22 | s_20260422_refresh | add TestRefreshPreservesLLMAnnotations — 3 regression tests for bug where refresh degraded real annotations to "none" on PHP config + Python files with no AST importers
 claude-sonnet-4-6 | anthropic | 2026-04-22 | s_20260422_matrix | add TestRefreshPreserveMatrix — exhaustive 14-case matrix covering Python+PHP paths, all combinations of old/new exports/used_by values (preserve vs update vs no-change)
 gpt-5 | openai | 2026-08-27 | s_20260827_header_parser | cover compact PHPDoc and JSDoc L1 headers whose inner lines omit leading stars
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_lastcaller | TestLastCallerRemoved: refresh and verify agree when no importer is left
 message:
+claude-opus-5-6 | anthropic | 2026-12-30 | s_20261230_inplace | rebuild tests now call the in-place writers
 """
 
 from __future__ import annotations
@@ -600,11 +600,10 @@ class TestRelatedField:
         assert "shares logic" in fields["related"]
 
     def test_rebuild_preserves_related(self):
-        from codedna_tool.cli import _parse_existing_docstring, _rebuild_docstring
+        from codedna_tool.cli import rewrite_structural_fields
 
         doc = '"""test.py — test.\n\nexports: foo()\nused_by: bar.py → baz\nrelated: other.py — shares logic\n         another.py — same pattern\nrules:   none\nagent:   test | anthropic | 2026-04-20 | s_001 | test\n"""'
-        fields = _parse_existing_docstring(doc)
-        rebuilt = _rebuild_docstring(fields, "new_foo()", "new_bar.py → new_baz")
+        rebuilt = rewrite_structural_fields(doc, "new_foo()", "new_bar.py → new_baz")
         assert "related:" in rebuilt
         assert "shares logic" in rebuilt
         assert "same pattern" in rebuilt
@@ -612,7 +611,7 @@ class TestRelatedField:
     def test_rebuild_preserves_prose_body(self):
         """Issue #10 for refresh: hand-written prose between the summary line
         and the first field must survive a refresh, not just an init --force."""
-        from codedna_tool.cli import _parse_existing_docstring, _rebuild_docstring
+        from codedna_tool.cli import _parse_existing_docstring, rewrite_structural_fields
 
         doc = (
             "test.py — DNS adapter interface.\n"
@@ -631,12 +630,12 @@ class TestRelatedField:
         fields = _parse_existing_docstring(doc)
         assert fields["body"].startswith("Every provider adapter")
         assert "  indented note with a backslash \\\\n kept verbatim" in fields["body"]
-        rebuilt = _rebuild_docstring(fields, "new_foo()", "new_bar.py → new_baz")
+        rebuilt = rewrite_structural_fields(doc, "new_foo()", "new_bar.py → new_baz")
         assert "treat DNS as a provider-neutral surface." in rebuilt
         assert "  indented note with a backslash \\\\n kept verbatim" in rebuilt
         assert rebuilt.index("provider-neutral") < rebuilt.index("exports: new_foo()")
         # Round-trip is stable: a second parse/rebuild yields identical text.
-        again = _rebuild_docstring(_parse_existing_docstring(rebuilt[3:-5]), "new_foo()", "new_bar.py → new_baz")
+        again = rewrite_structural_fields(rebuilt, "new_foo()", "new_bar.py → new_baz")
         assert again == rebuilt
 
     def test_refresh_preserves_related(self, tmp_path):
@@ -686,7 +685,7 @@ class TestWikiField:
         assert "docs/wiki/test.md" in fields["wiki"]
 
     def test_rebuild_preserves_wiki(self):
-        from codedna_tool.cli import _parse_existing_docstring, _rebuild_docstring
+        from codedna_tool.cli import rewrite_structural_fields
 
         doc = (
             '"""test.py — test.\n\n'
@@ -698,8 +697,7 @@ class TestWikiField:
             'agent:   test | anthropic | 2026-04-21 | s_001 | test\n'
             '"""'
         )
-        fields = _parse_existing_docstring(doc)
-        rebuilt = _rebuild_docstring(fields, "new_foo()", "new_bar.py → new_baz")
+        rebuilt = rewrite_structural_fields(doc, "new_foo()", "new_bar.py → new_baz")
         assert "wiki:" in rebuilt
         assert "docs/wiki/test.md" in rebuilt
         # Order check: wiki must come after related, before rules
@@ -779,12 +777,9 @@ class TestDocblockHeader:
         assert int(fields["_header_end"]) == 8
 
     def test_docblock_replace_roundtrip(self):
-        from codedna_tool.cli import (
-            _parse_lang_header, _rebuild_lang_header, _replace_lang_header,
-        )
+        from codedna_tool.cli import _parse_lang_header, refresh_comment_header
         fields = _parse_lang_header(self._DOCBLOCK, "//")
-        new_header = _rebuild_lang_header(fields, "NEW::m", "app/Foo.php → bar", "//")
-        out = _replace_lang_header(self._DOCBLOCK, fields, new_header)
+        out = refresh_comment_header(self._DOCBLOCK, fields, "//", "NEW::m", "app/Foo.php → bar")
         assert "class UserService {}" in out  # body preserved
         assert "NEW::m" in out
         assert "app/Foo.php → bar" in out

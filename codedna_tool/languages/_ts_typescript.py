@@ -1,6 +1,6 @@
 """_ts_typescript.py — Tree-sitter-powered CodeDNA adapter for TypeScript/JavaScript.
 
-exports: _TS_LANG | _IMPORT_QUERY | class TreeSitterTypeScriptAdapter
+exports: _TS_LANG | _IMPORT_QUERY | class TreeSitterTypeScriptAdapter | _TSX_LANG
 used_by: codedna_tool/languages/__init__.py → TreeSitterTypeScriptAdapter
 rules:   Requires tree-sitter and tree-sitter-typescript installed.
 Falls back to regex TypeScriptAdapter for inject_header().
@@ -10,6 +10,7 @@ Class methods: only public (no accessibility_modifier or modifier == 'public') a
 agent:   claude-opus-4-6 | anthropic | 2026-04-14 | s_20260414_001 | initial tree-sitter TS/JS adapter
 claude-sonnet-4-6 | anthropic | 2026-04-18 | s_20260418_ts | replace query-based export extraction with walk() for full signature + LangFuncInfo population (GATE 3 TypeScript)
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read sources BOM-free (utf-8-sig)
+claude-opus-5-6 | anthropic | 2026-12-30 | s_20261230_inplace | report the default export; JSX grammar for .tsx/.jsx/.js/.mjs
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from ._treesitter import TreeSitterAdapter
 from .typescript import TypeScriptAdapter
 
 _TS_LANG = Language(ts_ts.language_typescript())
+_TSX_LANG = Language(ts_ts.language_tsx())
 
 _IMPORT_QUERY = """
 (import_statement source: (string) @source)
@@ -42,8 +44,12 @@ class TreeSitterTypeScriptAdapter(TreeSitterAdapter):
              Class methods: only public methods (no accessibility_modifier or 'public') are in funcs.
     """
 
-    def __init__(self):
-        super().__init__(language=_TS_LANG, regex_fallback=TypeScriptAdapter())
+    def __init__(self, jsx: bool = False):
+        """Rules:   Without the JSX grammar every export after the first tag is lost; .ts alone must
+                 not use it, because `<T>value` casts are valid there.
+                 ↳ tests/test_refresh_in_place.py::test_exports_of_a_jsx_file_are_seen
+        """
+        super().__init__(language=_TSX_LANG if jsx else _TS_LANG, regex_fallback=TypeScriptAdapter())
 
     def extract_info(self, path: Path, repo_root: Path) -> LangFileInfo:
         """Parse a TS/JS file via tree-sitter and return structural information.
@@ -66,6 +72,7 @@ class TreeSitterTypeScriptAdapter(TreeSitterAdapter):
 
         exports: list[str] = []
         funcs: list[LangFuncInfo] = []
+        default_export = ""
 
         def _is_public_method(method_node) -> bool:
             """Return True if method has no accessibility_modifier or modifier is 'public'."""
@@ -175,8 +182,24 @@ class TreeSitterTypeScriptAdapter(TreeSitterAdapter):
                 language="typescript",
             ))
 
+        def _default_name(node) -> str:
+            """Return the name an export statement gives to the default export, or ""."""
+            if any(child.type == "default" for child in node.children):
+                value = node.child_by_field_name("declaration") or node.child_by_field_name("value")
+                name = value if value is not None and value.type == "identifier" else (
+                    value.child_by_field_name("name") if value is not None else None)
+                return _t(name) if name is not None else "default"
+            for clause in node.named_children:
+                for spec in clause.named_children if clause.type == "export_clause" else ():
+                    alias = spec.child_by_field_name("alias")
+                    if alias is not None and _t(alias) == "default":
+                        return _t(spec.child_by_field_name("name"))
+            return ""
+
         def walk(node) -> None:
+            nonlocal default_export
             if node.type == "export_statement":
+                default_export = default_export or _default_name(node)
                 # Check for 'default' keyword
                 # Walk children to find the declaration
                 for child in node.named_children:
@@ -255,4 +278,5 @@ class TreeSitterTypeScriptAdapter(TreeSitterAdapter):
             deps=list_str_deps,
             funcs=funcs,
             has_codedna=has_codedna,
+            default_export=default_export,
         )

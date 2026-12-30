@@ -2,7 +2,7 @@
 """cli.py — CodeDNA v0.9 annotation tool: init, update, check, install.
 
 exports: HAS_LITELLM | HAS_ANTHROPIC | class FuncInfo | class FileInfo | scan_file(path, repo_root) | _PARALLEL_SCAN_FILES | scan_files(paths, repo_root) | scan_file_lang(path, repo_root, adapter, link) | build_used_by(infos) | build_ast_skeleton(source, rel) | class LLM | _EXPORTS_CAP | _USED_BY_CAP | _CODEDNA_FIELD_RE | build_module_docstring(info, ub, rules, model_id) | inject_module_docstring(source, docstring) | inject_function_rules(source, func, rules_text) | _DEFAULT_SKIP_DIRS | collect_files(target, exclude, extensions) | run_lang_files(target, extensions, repo_root, exclude, model, dry_run, force, no_llm, verbose, api_key) | (+17 more)
-used_by: codedna_tool/audit.py → _auto_detect_extensions, _get_extension, _normalize_extensions, _parse_existing_docstring, _parse_lang_header, _read_codedna_excludes, build_used_by, collect_files, scan_files
+used_by: codedna_tool/audit.py → _EXPORTS_CAP, _auto_detect_extensions, _fmt_exports, _get_extension, _normalize_extensions, _parse_existing_docstring, _parse_lang_header, _read_codedna_excludes, build_used_by, collect_files, scan_files
          codedna_tool/context.py → _get_extension, scan_file, scan_file_lang
          codedna_tool/hooks.py → _DEFAULT_SKIP_DIRS, _get_extension
          codedna_tool/languages/linker.py → _DEFAULT_SKIP_DIRS
@@ -15,7 +15,8 @@ used_by: codedna_tool/audit.py → _auto_detect_extensions, _get_extension, _nor
          tests/test_issues_4_6_7.py → _TOOL_FILES, _detect_ai_tools
          tests/test_language_adapters.py → collect_files
          tests/test_linker.py → _USED_BY_CAP, _fmt_used_by, cmd_refresh, run_lang_files
-         tests/test_refresh.py → _parse_existing_docstring, _parse_lang_header, _rebuild_docstring, _rebuild_lang_header, _replace_lang_header
+         tests/test_refresh.py → _parse_existing_docstring, _parse_lang_header, refresh_comment_header, rewrite_structural_fields
+         tests/test_refresh_in_place.py → FileInfo, _parse_lang_header, cmd_refresh
 wiki:    docs/wiki/cli.md
 rules:   L2 uses Python AST for .py and adapter-provided function metadata for supported source languages.
 LLM calls are capped at 2 per Python file; --no-llm skips all LLM calls.
@@ -23,13 +24,13 @@ _resolve_dep must NOT filter by top_pkg — filesystem existence is the guard.
 scan_file handles 3 import patterns: (1) from .mod import X, (2) from . import X
 (submodule-first then __init__.py symbol), (3) from pkg import X (tries pkg/X.py
 before falling back to pkg/__init__.py). All 3 were previously under-resolved.
-_parse_existing_docstring must accumulate repeated message: fields — they are append-only.
+_parse_existing_docstring must accumulate repeated fields; refresh MUST edit exports:/used_by: in place, never rebuild a header.
+↳ tests/test_refresh_in_place.py::test_repeated_fields_survive_in_order
 _parse_lang_header accepts BOTH single-line (// #) AND docblock (/** * */) headers.
 LiteLLM and provider SDKs must be imported only when LLM() is instantiated.
 NEVER print `pip install codedna`: that PyPI name belongs to an unrelated project — use the git URL.
 Installed hooks must degrade to a no-op when the codedna CLI is not on PATH — never block an edit.
-agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | byte-safe _write_source, used_by capped at 20, source-root suffix resolution shared in build_used_by
-claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_install | install works offline through hooks.py (script downloads removed); add `hook` command and gemini
+agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_install | install works offline through hooks.py (script downloads removed); add `hook` command and gemini
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_features | commit check blocks only on missing headers, updates older copies; install ignores the lock file
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | scan_file_lang link= selects full, single-file or no import resolution
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_lastcaller | refresh drops disproved callers instead of keeping every old used_by
@@ -51,6 +52,7 @@ Provider priority: litellm (all providers) > anthropic (fallback, Claude only).
 Multi-language: pass --extensions ts go php rs java kt rb cs swift axl (or with dots).
 Supported: .ts .tsx .js .jsx .mjs | .go | .php | .rs | .java | .kt .kts | .rb | .cs | .vb | .swift | .axl
 message:
+claude-opus-5-6 | anthropic | 2026-12-30 | s_20261230_inplace | refresh edits headers in place; _rebuild_docstring, _rebuild_lang_header and _replace_lang_header removed
 """
 
 import argparse
@@ -75,7 +77,9 @@ from .hooks import (
     install_hooks,
 )
 from .languages import SUPPORTED_EXTENSIONS, get_adapter
-from .languages.base import parse_codedna_comment_header
+from .languages.base import (
+    is_field_text, parse_codedna_comment_header, refresh_comment_header, rewrite_structural_fields,
+)
 from .manifest_store import (
     atomic_write_text,
     append_session,
@@ -132,6 +136,7 @@ class FileInfo:
     # rewritten docstring silently corrupted shell snippets and ASCII
     # diagrams. build_module_docstring prefers this field when present.
     docstring_raw_body: Optional[str] = None
+    default_export: str = ""  # see LangFileInfo.default_export
 
 
 # ── AST analysis ─────────────────────────────────────────────────────────────
@@ -375,6 +380,7 @@ def _extract_module_docstring_raw(source: str, tree: ast.Module) -> Optional[str
     seg = ast.get_source_segment(source, val)
     if seg is None:
         return None
+    seg = re.sub(r"^[rRuU](?=\"{3}|'{3})", "", seg)
     for q in ('"""', "'''"):
         if seg.startswith(q) and seg.endswith(q) and len(seg) >= 6:
             seg = seg[3:-3]
@@ -477,6 +483,7 @@ def scan_file_lang(path: Path, repo_root: Path, adapter, link: str = "all") -> F
         has_codedna=lang_info.has_codedna,
         funcs=[],
         parseable=lang_info.parseable,
+        default_export=lang_info.default_export,
     )
 
 
@@ -885,12 +892,12 @@ class LLM:
 
 _EXPORTS_CAP = 20  # max entries before truncation — prevents unreadable walls of text in large files
 
-def _fmt_exports(exports: list[str]) -> str:
+def _fmt_exports(exports: list[str], cap: int = _EXPORTS_CAP, separator: str = " | ") -> str:
     if not exports:
         return "none"
-    if len(exports) <= _EXPORTS_CAP:
-        return " | ".join(exports)
-    return " | ".join(exports[:_EXPORTS_CAP]) + f" | (+{len(exports) - _EXPORTS_CAP} more)"
+    if len(exports) <= cap:
+        return separator.join(exports)
+    return separator.join([*exports[:cap], f"(+{len(exports) - cap} more)"])
 
 
 _USED_BY_CAP = 20  # max callers listed in a header — every reader pays for these lines
@@ -1608,9 +1615,8 @@ def _parse_existing_docstring(docstring: str) -> dict[str, str]:
     Rules:   Must preserve multi-line field values (rules: with continuations).
              Returns dict with keys: first_line, body, exports, used_by, rules, agent (+ any message: lines).
              body = prose between the summary line and the first CodeDNA field
-             (Issue #10 — hand-authored module documentation). Kept verbatim
-             (indentation, blank lines) minus leading/trailing blank lines so
-             _rebuild_docstring can round-trip it; refresh used to drop it.
+             (Issue #10 — hand-authored module documentation), without outer blank lines.
+             A blank line ends exports:/used_by:, as in rewrite_structural_fields().
     """
     fields: dict[str, str] = {}
     current_field = None
@@ -1632,8 +1638,9 @@ def _parse_existing_docstring(docstring: str) -> dict[str, str]:
 
         # Check if line starts a new field
         for field_name in ("exports:", "used_by:", "related:", "wiki:", "rules:", "agent:", "message:"):
-            if stripped.startswith(field_name):
-                if current_field:
+            if (stripped.startswith(field_name)
+                    and not is_field_text(field_name[:-1], current_field, fields)):
+                if current_field and current_lines:
                     flush()
                 current_field = field_name.rstrip(":")
                 current_lines = [stripped]
@@ -1643,9 +1650,13 @@ def _parse_existing_docstring(docstring: str) -> dict[str, str]:
                 body_lines.append(line.rstrip())
             # Continuation line (indented) or blank
             elif stripped:
-                current_lines.append(stripped)
+                if current_lines:
+                    current_lines.append(stripped)
+            elif current_field in ("exports", "used_by") and current_lines:
+                flush()
+                current_lines = []
 
-    if current_field:
+    if current_field and current_lines:
         flush()
 
     while body_lines and not body_lines[0].strip():
@@ -1656,36 +1667,6 @@ def _parse_existing_docstring(docstring: str) -> dict[str, str]:
         fields["body"] = "\n".join(body_lines)
 
     return fields
-
-
-def _rebuild_docstring(fields: dict[str, str], new_exports: str, new_used_by: str) -> str:
-    """Rebuild a CodeDNA docstring with updated exports/used_by, preserving related/wiki/rules/agent/message.
-
-    Rules:   Must preserve the exact related:, wiki:, rules: and agent: (including message: sub-fields).
-             Only exports: and used_by: are replaced.
-             wiki: is an optional pointer to a deeper markdown doc.
-    """
-    first_line = fields.get("first_line", "module — unknown.")
-    related = fields.get("related", "")
-    wiki = fields.get("wiki", "")
-    rules = fields.get("rules", "rules:   none")
-    agent = fields.get("agent", "agent:   unknown")
-    message = fields.get("message", "message: ")
-
-    lines = [f'"""{first_line}', ""]
-    body = fields.get("body", "")
-    if body:
-        lines.extend([body, ""])
-    lines.extend([
-        f"exports: {new_exports}",
-        f"used_by: {new_used_by}",
-    ])
-    if related:
-        lines.append(related)
-    if wiki:
-        lines.append(wiki)
-    lines.extend([rules, agent, message, '"""'])
-    return "\n".join(lines) + "\n"
 
 
 def _parse_lang_header(source: str, comment_prefix: str) -> dict[str, str] | None:
@@ -1702,81 +1683,24 @@ def _parse_lang_header(source: str, comment_prefix: str) -> dict[str, str] | Non
     return parse_codedna_comment_header(source, comment_prefix)
 
 
-def _rebuild_lang_header(fields: dict[str, str], new_exports: str, new_used_by: str,
-                         comment_prefix: str) -> str:
-    """Rebuild a non-Python CodeDNA comment header with updated exports/used_by.
+def _refresh_docstring(source: str, raw_docstring: Optional[str], exports: str, used_by: str) -> Optional[str]:
+    """Replace exports:/used_by: inside the module docstring; None when it cannot be done safely.
 
-    Rules:   Preserves related:, wiki:, rules:, agent:, message: exactly as-is.
-             Only exports: and used_by: are replaced.
-             Multi-line used_by entries are indented with the comment prefix.
-             wiki: is an optional one-line pointer to a deeper markdown doc.
+    Rules:   Edit the raw slice in place — escapes, quotes, prose and every other field stay as written.
+             The first docstring line is the summary, never a field (as in _parse_existing_docstring).
+             ↳ tests/test_refresh_in_place.py::test_python_header_changes_only_structural_lines
     """
-    p = comment_prefix
-    first_line = fields.get("first_line", "module.")
-    related = fields.get("related", "")
-    wiki = fields.get("wiki", "")
-    rules = fields.get("rules", "rules:   none")
-    agent = fields.get("agent", "agent:   unknown")
-    message = fields.get("message", "")
-
-    lines = [f"{p} {first_line}", f"{p}"]
-
-    lines.append(f"{p} exports: {new_exports}")
-
-    # Multi-line used_by
-    ub_lines = new_used_by.split("\n")
-    lines.append(f"{p} used_by: {ub_lines[0]}")
-    for ub in ub_lines[1:]:
-        lines.append(f"{p}         {ub.strip()}")
-
-    # Preserve related: if present
-    if related:
-        related_content = related.replace("related:", "").strip() if related.startswith("related:") else related
-        r_lines = related_content.split("\n")
-        lines.append(f"{p} related: {r_lines[0]}")
-        for r in r_lines[1:]:
-            lines.append(f"{p}          {r}")
-
-    # Preserve wiki: if present (pointer to deeper markdown doc)
-    if wiki:
-        wiki_content = wiki.replace("wiki:", "").strip() if wiki.startswith("wiki:") else wiki
-        lines.append(f"{p} wiki:    {wiki_content}")
-
-    # Multi-line rules
-    rules_content = rules.replace("rules:", "").strip() if rules.startswith("rules:") else rules
-    r_lines = rules_content.split("\n")
-    lines.append(f"{p} rules:   {r_lines[0]}")
-    for r in r_lines[1:]:
-        lines.append(f"{p}          {r}")
-
-    # Multi-line agent
-    agent_content = agent.replace("agent:", "").strip() if agent.startswith("agent:") else agent
-    a_lines = agent_content.split("\n")
-    lines.append(f"{p} agent:   {a_lines[0]}")
-    for a in a_lines[1:]:
-        lines.append(f"{p} {a}")
-
-    if message:
-        msg_content = message.replace("message:", "").strip() if message.startswith("message:") else message
-        lines.append(f"{p} message: {msg_content}")
-
-    return "\n".join(lines)
-
-
-def _replace_lang_header(source: str, fields: dict[str, str], new_header: str) -> str:
-    """Replace the CodeDNA comment header block in a non-Python source file.
-
-    Rules:   Uses _header_start and _header_end from fields to locate the block.
-             Preserves everything before and after the header block.
-    """
-    src_lines = source.splitlines(keepends=True)
-    start = int(fields.get("_header_start", "0"))
-    end = int(fields.get("_header_end", "0"))
-
-    before = "".join(src_lines[:start])
-    after = "".join(src_lines[end + 1:])
-
-    return before + new_header + "\n" + after
+    if not raw_docstring:
+        return None
+    summary, _, rest = raw_docstring.partition("\n")
+    start = source.index(raw_docstring)
+    new_source = (source[:start] + summary + "\n" + rewrite_structural_fields(rest, exports, used_by)
+                  + source[start + len(raw_docstring):])
+    try:
+        ast.parse(new_source)
+    except (SyntaxError, ValueError):  # e.g. a one-line 'docstring' cannot hold more lines
+        return None
+    return new_source
 
 
 def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
@@ -1784,7 +1708,7 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
     """Refresh exports: and used_by: via AST/tree-sitter. Zero LLM cost.
 
     Rules:   Only updates files that already have CodeDNA headers.
-             Only changes exports: and used_by: — preserves related:, rules:, agent:, message:.
+             Only changes exports: and used_by:, in place: NEVER rebuild a header from parsed fields.
              Scans the ENTIRE project to build the used_by graph, even if target is a single file.
              Scans both Python (via ast) and non-Python (via tree-sitter adapters).
     """
@@ -1827,7 +1751,7 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
     # Pass 2: build used_by graph from ALL files (Python + non-Python)
     ub_graph = build_used_by(infos)
 
-    from codedna_tool.audit import prune_used_by
+    from codedna_tool.audit import merge_exports, prune_used_by
 
     # Pass 3: determine which files to refresh
     if target.is_file():
@@ -1846,7 +1770,6 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
                 print(f"  skip (no header)   {rel}")
             continue
 
-        new_exports = _fmt_exports(info.exports)
         new_used_by = _fmt_used_by(ub_graph.get(rel, {}))
 
         # Non-Python files: use lang header parser
@@ -1872,8 +1795,7 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
 
             # Rules: exports the parser cannot see are kept; callers are dropped only
             # when the sources disprove them (audit.unproven_callers, shared with verify).
-            if new_exports == "none" and old_exp_val and old_exp_val != "none":
-                new_exports = old_exp_val
+            new_exports = merge_exports(old_exp_val, info)
             if new_used_by == "none" and old_ub_val and old_ub_val != "none":
                 new_used_by = prune_used_by(old_ub_val, info, infos, repo_root)
 
@@ -1888,10 +1810,8 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
                     skipped += 1
                     continue
             else:
-                new_header = _rebuild_lang_header(fields, new_exports, new_used_by,
-                                                  adapter.comment_prefix)
-                new_source = _replace_lang_header(source, fields, new_header)
-
+                new_source = refresh_comment_header(source, fields, adapter.comment_prefix,
+                                                    new_exports, new_used_by)
 
             if not dry_run:
                 _write_source(info.path, new_source)
@@ -1925,8 +1845,7 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
 
         # Rules: exports the parser cannot see are kept; callers are dropped only
         # when the sources disprove them (audit.unproven_callers, shared with verify).
-        if new_exports == "none" and old_exp_val and old_exp_val != "none":
-            new_exports = old_exp_val
+        new_exports = merge_exports(old_exp_val, info)
         if new_used_by == "none" and old_ub_val and old_ub_val != "none":
             new_used_by = prune_used_by(old_ub_val, info, infos, repo_root)
 
@@ -1935,13 +1854,11 @@ def cmd_refresh(target: Path, repo_root: Optional[Path], exclude: list[str],
                 print(f"  unchanged          {rel}")
             continue
 
-        # Rebuild docstring
-        new_docstring = _rebuild_docstring(old_fields, new_exports, new_used_by)
-
-        # Replace in source
         source = info.path.read_text(encoding="utf-8-sig", errors="replace")
-        new_source = inject_module_docstring(source, new_docstring)
-
+        new_source = _refresh_docstring(source, info.docstring_raw_body, new_exports, new_used_by)
+        if new_source is None:
+            skipped += 1
+            continue
 
         if not dry_run:
             _write_source(info.path, new_source)
