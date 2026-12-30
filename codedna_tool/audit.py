@@ -1,7 +1,7 @@
 """audit.py — Verify CodeDNA drift, impact, and installation health without writes.
 
-exports: class AuditIssue | changed_files(project_root, base) | _FIELD_LINE | _REVIEW_FIELDS | _HEADER_SCAN_LINES | rules_review(project_root, rel) | unproven_callers(callers, target, infos, root) | prune_used_by(declared, target, infos, root) | verify_repository(root, extensions, exclude, changed_base, review_rules) | impact_report(root, query, extensions, exclude) | doctor_report(root)
-used_by: codedna_tool/cli.py → _project_root, doctor_report, impact_report, prune_used_by, verify_repository
+exports: class AuditIssue | changed_files(project_root, base) | _FIELD_LINE | _REVIEW_FIELDS | _HEADER_SCAN_LINES | rules_review(project_root, rel) | unproven_callers(callers, target, infos, root) | prune_used_by(declared, target, infos, root) | verify_repository(root, extensions, exclude, changed_base, review_rules) | impact_report(root, query, extensions, exclude) | doctor_report(root) | _CLOSERS | _DECLARATION_WORDS | _RETURN_MARK | _BUILTIN_TYPES | merge_exports(declared, info)
+used_by: codedna_tool/cli.py → _project_root, doctor_report, impact_report, merge_exports, prune_used_by, verify_repository
          codedna_tool/context.py → _declared_fields, _project_root, _value
          codedna_tool/hooks.py → _project_root
          codedna_tool/scan.py → _declared_fields, _project_root, _scan_repository, _value
@@ -10,6 +10,7 @@ used_by: codedna_tool/cli.py → _project_root, doctor_report, impact_report, pr
          tests/test_hooks.py → doctor_report
          tests/test_linker.py → _scan_repository, verify_repository
          tests/test_refresh.py → verify_repository
+         tests/test_refresh_in_place.py → merge_exports, verify_repository
          tests/test_scan.py → verify_repository
 related: codedna_tool/cli.py — owns structural scanners and adapter registry
 codedna_tool/context.py — owns ↳ rule→test link parsing; import it lazily (it imports this module)
@@ -24,15 +25,16 @@ rules_review is a git-blame REVIEW SIGNAL (body newer than rules:/agent: lines) 
 severity "warning" and must never be worded as "the rule is false".
 --changed narrows what is REPORTED, not what is scanned: the import graph still needs every file.
 Git is optional: outside a work tree emit one git_unavailable warning, never raise.
-agent:   claude-opus-5-6 | anthropic | 2026-12-22 | s_20261222_firstrun | fix verify crash on module-level with and false export_drift right after init
+Read exports: entries only through _split_exports(): a `|` also appears in return types.
+agent:   claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read capped used_by and BOM files; suffix resolution now lives in cli.build_used_by
 message: "Semantic rule truth is intentionally out of scope until evidence/schema exists."
 message: "@prev: still out of scope — rules_review only proves the body changed after rules:/agent: were last touched."
 message: "block-comment template headers ({{!-- --}}, {{-- --}}) are written by init but not parsed by verify: false missing_header on Laravel and Express"
 message: "--changed still pays a full scan; a persisted per-file scan cache is the next step for million-line repos."
-claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | read capped used_by and BOM files; suffix resolution now lives in cli.build_used_by
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_features | doctor reports which agents have a CodeDNA hook
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_limits | scan through cli.scan_files, parallel on large repositories
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_lastcaller | unproven_callers: one criterion for verify and refresh when no importer is left
+claude-opus-5-6 | anthropic | 2026-12-30 | s_20261230_inplace | merge_exports keeps hand-written signatures; unions and default exports are no longer stale
 """
 
 from __future__ import annotations
@@ -290,16 +292,179 @@ def _value(fields: dict[str, str], name: str) -> str:
     return raw[len(prefix):].strip() if raw.startswith(prefix) else raw.strip()
 
 
-def _declared_export_names(value: str) -> set[str]:
-    names = set()
-    for item in value.split("|"):
-        token = item.strip()
-        if not token or token == "none" or token.startswith("(+"):
+_CLOSERS = {")": "(", "]": "[", "}": "{", ">": "<"}
+# Words written before an exported name: "default function calc(a)", "class Price".
+_DECLARATION_WORDS = re.compile(
+    r"^(?:(?:export|default|declare|abstract|async|class|function\*?|const|let|var|type|interface|enum)\s+)+(?=[\w$])")
+_RETURN_MARK = re.compile(r"->|→|=>|(?<!:):(?!:)")
+_BUILTIN_TYPES = frozenset(
+    "None str int float bool bytes dict list set tuple frozenset object complex type callable iterable self static "
+    "string number boolean null undefined void any unknown never bigint symbol array mixed false true nil".split())
+
+
+def _split_top_level(text: str, separators: str) -> list[tuple[str, str]]:
+    """Split outside brackets and return (separator before the piece, piece) pairs.
+
+    Rules:   `->` and `=>` are arrows, not closing brackets. Unbalanced text is split everywhere
+             rather than swallowed into one piece.
+    """
+    for brackets in ("([{<", "([{"):
+        stack: list[str] = []
+        pieces = [["", ""]]
+        for index, char in enumerate(text):
+            if char in brackets:
+                stack.append(char)
+            elif _CLOSERS.get(char) in stack and not (char == ">" and text[index - 1:index] in {"-", "="}):
+                while stack.pop() != _CLOSERS[char]:
+                    pass
+            if char in separators and not stack:
+                pieces.append([char, ""])
+            else:
+                pieces[-1][1] += char
+        if not stack:
+            return [(separator, piece.strip()) for separator, piece in pieces]
+    parts = re.split(f"([{re.escape(separators)}])", text)
+    return [("", parts[0].strip()), *((sep, part.strip()) for sep, part in zip(parts[1::2], parts[2::2]))]
+
+
+def _export_name(entry: str) -> str:
+    """Return the bare name of one exports: entry, without declaration words, signature or note."""
+    text = _DECLARATION_WORDS.sub("", entry.strip())
+    text = re.split(r"\(|\s+(?:->|→|=>|—|–|-|=)\s|\n|(?<!:):(?!:)", text, maxsplit=1)[0]
+    return text.strip()
+
+
+def _looks_like_type(piece: str, type_words: set[str]) -> bool:
+    """Tell whether a piece after a return annotation continues a union such as `dict | None`.
+
+    Rules:   Only unmistakable types: an UPPER_CASE or snake_case word is an export, and hiding a
+             removed one here would hide real drift.
+             ↳ tests/test_refresh_in_place.py::test_removed_export_after_a_union_is_still_reported
+    """
+    word = re.split(r"\s+(?:[(—–-])", piece, maxsplit=1)[0]
+    return (word in _BUILTIN_TYPES or word in type_words
+            or re.fullmatch(r"[A-Z]|[A-Z]\w*[a-z]\w*|[a-z]\w*(\.\w+)+|[\"'\d].*|[\w.$]+(<.*>|\[.*\])(\[\])*",
+                            word, re.DOTALL) is not None)
+
+
+def _split_exports(value: str, info) -> list[str]:
+    """Split an exports: value into entries, keeping union types and wrapped notes whole.
+
+    Rules:   A `|` separates two exports unless it continues a return type; a name the file really
+             exports always starts an entry. Wrapped text joins the entry above it.
+    """
+    known = {_export_name(entry) for entry in info.exports}
+    type_words = set(re.findall(r"\w+", " ".join(info.exports))) - known
+    value = re.sub(r"\s*\|\s*\n\s*|\s*\n\s*\|\s*", " | ", value)
+    entries: list[str] = []
+    for separator, piece in _split_top_level(value, "|\n"):
+        if not piece:
             continue
-        token = re.sub(r"^class\s+", "", token)
-        token = token.split("(", 1)[0].split(":", 1)[0].strip()
-        names.add(token.replace("::", "."))
+        if entries and _export_name(piece) not in known:
+            if separator == "|" and _RETURN_MARK.search(entries[-1]) and _looks_like_type(piece, type_words):
+                entries[-1] += f" | {piece}"
+                continue
+            bare = _DECLARATION_WORDS.sub("", piece)
+            if separator == "\n" and bare == piece and not re.match(r"[\w$.:]+(\(|$)|\(\+", piece):
+                entries[-1] += f"\n{piece}"
+                continue
+        entries.append(piece)
+    return entries
+
+
+def _declared_name(entry: str, info, known: set[str]) -> str:
+    """Return the export an entry stands for, resolving the default export.
+
+    Rules:   An unnamed default export (`export default {...}`) has no name to compare, so any
+             "default ..." entry stands for it; a named one is compared by name.
+             ↳ tests/test_refresh_in_place.py::test_wrong_default_export_is_still_stale
+    """
+    name = _export_name(entry)
+    if info.default_export == "default" and name not in known and re.match(r"(export\s+)?default\b", entry):
+        return "default"
+    return name
+
+
+def _valid_names(info) -> set[str]:
+    """Return every name a header may declare, including those it does not have to declare."""
+    names = {_export_name(entry) for entry in info.exports}
+    if info.path.suffix == ".py":
+        names |= _python_symbols(info.path)[0]
+    if info.default_export:
+        names |= {"default", info.default_export}
     return names
+
+
+def _parameter_names(entry: str) -> list[str]:
+    """Return the parameters of a Python entry the way cli.scan_file lists them."""
+    inner = _split_top_level(entry.replace("(", "\0", 1).split("\0", 1)[-1] + "\n", ")")[0][1]
+    names: list[str] = []
+    for _, parameter in _split_top_level(inner, ","):
+        if parameter == "/":
+            names = []
+        elif parameter.startswith("*"):
+            break
+        elif parameter:
+            names.append(re.split(r"[:=\s]", parameter, maxsplit=1)[0])
+    return [name for name in names if name not in {"self", "cls"}]
+
+
+def _describes(declared: str, actual: str, python: bool) -> bool:
+    """Tell whether a hand-written entry still agrees with what the parser can see."""
+    if "(" not in actual:
+        return True
+    if "(" not in declared:
+        return False
+    if python:
+        return _parameter_names(declared) == _parameter_names(actual)
+    declared, actual = (re.sub(r"\s+", "", _DECLARATION_WORDS.sub("", text)) for text in (declared, actual))
+    note = declared[len(actual):]
+    return declared.startswith(actual) and (actual.endswith(")") or not note or note[0] in "—–-")
+
+
+def merge_exports(declared: str, info) -> str:
+    """Return the exports: value refresh writes: the declared text, corrected only where the code disagrees.
+
+    Rules:   Entries that still hold keep their text word for word (signature, return type, default):
+             the parser often sees only a bare name. Removed names go, new ones are appended.
+             With no export visible to the parser the declared value is kept.
+             ↳ tests/test_refresh_in_place.py::test_signatures_and_default_export_are_kept
+    """
+    from codedna_tool.cli import _EXPORTS_CAP, _fmt_exports
+
+    entries = _split_exports(declared, info)
+    if entries and _export_name(entries[0]) == "none":  # e.g. "none (entry point)"
+        entries = []
+    if not info.exports:
+        return declared or "none"
+    if not entries:
+        return _fmt_exports(info.exports)
+    valid = _valid_names(info)
+    python = info.path.suffix == ".py"
+    pending = list(info.exports)
+    entries = [entry for entry in entries if not entry.startswith("(+")]
+    chosen: dict[int, str] = {}  # position in entries -> actual entry it describes
+    for exact in (True, False):  # overloads share a name: identical text claims its own entry first
+        for index, entry in enumerate(entries):
+            if index in chosen:
+                continue
+            name = _declared_name(entry, info, valid)
+            match = next((actual for actual in pending
+                          if (entry == actual if exact else _export_name(actual) == name)), None)
+            if match is not None:
+                chosen[index] = match
+                pending.remove(match)
+    exported = {_export_name(actual) for actual in info.exports}
+    kept: list[str] = []
+    for index, entry in enumerate(entries):
+        if index in chosen:
+            kept.append(entry if _describes(entry, chosen[index], python) else chosen[index])
+        elif (name := _declared_name(entry, info, valid)) in valid and name not in exported:
+            kept.append(entry)
+    if kept == entries and not pending and "(+" not in declared:
+        return declared
+    # Rules: declared entries stay first even above the cap, so a second refresh changes nothing.
+    return _fmt_exports(kept + pending, max(_EXPORTS_CAP, len(kept)), "\n" if "\n" in declared else " | ")
 
 
 def _python_symbols(path: Path) -> tuple[set[str], set[str]]:
@@ -507,18 +672,21 @@ def verify_repository(root: Path, extensions: Optional[list[str]] = None,
             continue
         declared_exports = _value(fields, "exports")
         declared_used_by = _value(fields, "used_by")
-        declared_names = _declared_export_names(declared_exports)
+        valid_names = _valid_names(info)
+        # Rules: verify compares classes, not their methods: "A::b" stands for "A".
+        declared_names = {_declared_name(entry, info, valid_names).split("::", 1)[0] for entry in
+                          _split_exports(declared_exports, info)} - {"", "none"}
         capped = "(+" in declared_exports
         if extension == ".py":
-            actual_names, public_names = _python_symbols(info.path)
-            stale = declared_names - actual_names
+            public_names = _python_symbols(info.path)[1]
+            stale = declared_names - valid_names
             # Rules: require only what init/refresh can write (info.exports). Names defined under
             # if/try are valid when declared, but demanding them is drift refresh cannot fix.
-            required_names = public_names & _declared_export_names(" | ".join(info.exports))
+            required_names = public_names & {_export_name(entry) for entry in info.exports}
             missing = set() if capped else required_names - declared_names
         else:
-            actual_names = _declared_export_names(" | ".join(info.exports))
-            stale = declared_names - actual_names
+            actual_names = {_export_name(entry).split("::", 1)[0] for entry in info.exports}
+            stale = declared_names - {name.split("::", 1)[0] for name in valid_names}
             # Rules: "(+N more)" means the header was capped on purpose — absence is not drift.
             missing = set() if capped else actual_names - declared_names
         if bool_is_changed and (stale or missing):

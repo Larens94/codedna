@@ -1,7 +1,7 @@
 """base.py — Abstract base class for CodeDNA v0.9 language adapters.
 
-exports: repo_relative(candidate, repo_root) | parse_codedna_comment_header(source, comment_prefix) | _BLOCK_COMMENTS | parse_block_header(source, block) | refresh_block_header(source, block, exports, used_by) | class LangFuncInfo | class LangFileInfo | class LanguageAdapter
-used_by: codedna_tool/cli.py → LangFileInfo, parse_codedna_comment_header
+exports: repo_relative(candidate, repo_root) | parse_codedna_comment_header(source, comment_prefix) | _BLOCK_COMMENTS | parse_block_header(source, block) | refresh_block_header(source, block, exports, used_by) | class LangFuncInfo | class LangFileInfo | class LanguageAdapter | rewrite_structural_fields(text, exports, used_by, marks) | refresh_comment_header(source, fields, comment_prefix, exports, used_by) | is_field_text(name, current, seen)
+used_by: codedna_tool/cli.py → LangFileInfo, is_field_text, parse_codedna_comment_header, refresh_comment_header, rewrite_structural_fields
          codedna_tool/languages/__init__.py → LanguageAdapter
          codedna_tool/languages/_treesitter.py → LanguageAdapter
          codedna_tool/languages/_ts_csharp.py → LangFileInfo, LangFuncInfo
@@ -29,12 +29,12 @@ inject_header() must be idempotent: if header already present, return source unc
 parse_codedna_comment_header() is the single parser for check, verify, refresh, and wiki.
 _build_header_lines() MUST emit agent: with 5 fields: model-id | provider | YYYY-MM-DD | session_id | narrative.
 Never change the field order in _build_header_lines() — downstream validators parse by position.
-agent:   gpt-5 | openai | 2026-08-27 | s_20260827_header_parser | centralize comment-header parsing and accept compact PHPDoc/JSDoc blocks without leading stars
-claude-opus | anthropic | 2026-09-03 | s_20260903_singleline_block | single-line /** */ no longer leaves parse_codedna_comment_header in block mode (refresh deleted code)
+agent:   claude-opus | anthropic | 2026-09-03 | s_20260903_singleline_block | single-line /** */ no longer leaves parse_codedna_comment_header in block mode (refresh deleted code)
 composer | cursor | 2026-09-06 | s_20260906_php_mixed | has_codedna_header scans full source (no 16KB cut) to prevent PHP mixed-file duplicates
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_scan | add repo_relative(): one place that collapses `..` in resolved import paths
 message:
 claude-opus-5-6 | anthropic | 2026-12-24 | s_20261224_langs | shared parser and refresher for template block-comment headers
+claude-opus-5-6 | anthropic | 2026-12-30 | s_20261230_inplace | rewrite_structural_fields: one in-place header writer for every language; repeated fields accumulate
 """
 
 from __future__ import annotations
@@ -60,12 +60,26 @@ def repo_relative(candidate: Path, repo_root: Path) -> str | None:
         return None
 
 
+def is_field_text(name: str, current: str | None, seen) -> bool:
+    """Tell whether a line starting with a field name is really text of the current field.
+
+    Rules:   Shared by every parser and by rewrite_structural_fields(), which MUST agree. A second
+             exports:/used_by: below rules:, agent: and the like is a sentence, so refresh keeps it.
+             ↳ tests/test_refresh_in_place.py::test_rule_text_that_starts_like_a_field_is_kept
+    """
+    structural = ("exports", "used_by")
+    return name in structural and name in seen and bool(current) and current not in structural
+
+
 def parse_codedna_comment_header(source: str, comment_prefix: str) -> dict[str, str] | None:
     """Parse a comment-carried CodeDNA L1 header and its source range.
 
     Rules:   This is the canonical parser used by coverage, verify, refresh, and wiki.
              Accept //, #, /*, /**, optional leading *, and unprefixed lines inside
              a block comment; never treat unprefixed source outside a block as fields.
+             Repeated fields accumulate in order: overwriting hid all but the last rules: line.
+             A blank line ends exports:/used_by:, as in rewrite_structural_fields().
+             ↳ tests/test_refresh_in_place.py::test_every_repeated_rule_reaches_the_reader
     """
     fields: dict[str, str] = {}
     current_field: str | None = None
@@ -76,6 +90,11 @@ def parse_codedna_comment_header(source: str, comment_prefix: str) -> dict[str, 
     pending_open_idx: int | None = None
     field_names = ("exports:", "used_by:", "related:", "wiki:",
                    "rules:", "agent:", "message:")
+
+    def store() -> None:
+        if current_field:
+            previous = [fields[current_field]] if current_field in fields else []
+            fields[current_field] = "\n".join([*previous, *current_lines])
 
     for int_line_index, str_line_raw in enumerate(source.splitlines()):
         str_line_stripped = str_line_raw.strip()
@@ -133,18 +152,20 @@ def parse_codedna_comment_header(source: str, comment_prefix: str) -> dict[str, 
 
         header_line_indices.append(int_line_index)
         for str_field_name in field_names:
-            if str_content.startswith(str_field_name):
-                if current_field:
-                    fields[current_field] = "\n".join(current_lines)
+            if (str_content.startswith(str_field_name)
+                    and not is_field_text(str_field_name[:-1], current_field, fields)):
+                store()
                 current_field = str_field_name.rstrip(":")
                 current_lines = [str_content]
                 break
         else:
             if current_field and str_content:
                 current_lines.append(str_content)
+            elif current_field in ("exports", "used_by"):
+                store()
+                current_field = None
 
-    if current_field:
-        fields[current_field] = "\n".join(current_lines)
+    store()
     if not any(str_field in fields for str_field in
                ("exports", "used_by", "related", "wiki", "rules", "agent", "message")):
         return None
@@ -187,13 +208,89 @@ def parse_block_header(source: str, block: tuple[str, str]) -> dict[str, str] | 
     for line in lines[1:]:
         text = re.sub(r"^\s*(?:--|[#*])?\s*", "", line).rstrip()
         match = re.match(r"(exports|used_by|related|wiki|rules|agent|message):", text)
-        if match:
+        if match and not is_field_text(match.group(1), current, fields):
             current = match.group(1)
             # Rules: repeated agent:/message: lines are history — accumulate, never overwrite.
             fields[current] = f"{fields[current]}\n{text}" if current in fields else text
         elif current and text:
             fields[current] += "\n" + text
+        elif current in ("exports", "used_by"):
+            current = ""
     return fields
+
+
+def rewrite_structural_fields(text: str, exports: str, used_by: str, marks: tuple[str, ...] = ()) -> str:
+    """Replace the exports: and used_by: values inside header text, adding the fields if missing.
+
+    Rules:   The only header writer behind `codedna refresh`, for docstrings, comments and templates.
+             Every other line MUST stay byte-identical and in place: rebuilding a header from parsed
+             fields lost repeated rules: lines and reordered agent:/message: history.
+             A blank header line ends exports:/used_by:, as in the parsers: what follows is prose.
+             marks: comment decorations allowed before a field name, longest first.
+             ↳ tests/test_refresh_in_place.py::test_repeated_fields_survive_in_order
+    """
+    values = {"exports": exports, "used_by": used_by}
+    mark = f"(?:{'|'.join(map(re.escape, marks))})?" if marks else ""
+    field_re = re.compile(rf"(\s*{mark}\s*)(exports|used_by|related|wiki|rules|agent|message):")
+    blank_re = re.compile(rf"\s*{mark}\s*")
+
+    def render(name: str, lead: str) -> list[str]:
+        first, *rest = values[name].split("\n")
+        indent = lead.replace("/**", " *").replace("/*", " *")
+        return [f"{lead}{name}: {first}", *(f"{indent}         {line.strip()}" for line in rest)]
+
+    result: list[str] = []
+    seen: set[str] = set()
+    active = ""  # field the current line belongs to
+    current = ""  # last field seen, also after a blank line
+    first_field: tuple[int, str] | None = None
+    exports_span: tuple[int, int] | None = None
+    for line in text.split("\n"):
+        closes = bool(marks) and line.rstrip().endswith("*/")
+        match = field_re.match(line)
+        if match and not is_field_text(match.group(2), current, seen):
+            lead, active = match.groups()
+            current = active
+            if first_field is None:
+                first_field = len(result), lead
+            if active in values:
+                if active not in seen:
+                    start = len(result)
+                    result.extend(render(active, lead))
+                    if active == "exports":
+                        exports_span = start, len(result)
+                seen.add(active)
+                if closes:
+                    result[-1] += " */"
+                continue
+        elif blank_re.fullmatch(line):
+            active = ""
+        elif active in values:
+            if not closes:
+                continue
+            active = ""
+            if line.strip() != "*/":
+                result[-1] += " */"
+                continue
+        result.append(line)
+
+    missing = [name for name in values if name not in seen]
+    if not missing:
+        return "\n".join(result)
+    if first_field is None:
+        added = [line for name in missing for line in render(name, "")]
+        return "\n".join([text.rstrip(), "", *added, ""])
+    index, lead = first_field
+    if missing == ["used_by"] and exports_span and not result[exports_span[1] - 1].endswith("*/"):
+        index = exports_span[1]
+    elif "/*" in lead:
+        # Rules: a field on the opening line moves below it, so the new lines stay inside the comment.
+        opener = lead.rstrip()
+        result[index:index + 1] = [opener, re.sub(r"/\*\*?", " *", lead) + result[index][len(lead):]]
+        index += 1
+    indent = re.sub(r"/\*\*?", " *", lead)
+    result[index:index] = [line for name in missing for line in render(name, indent)]
+    return "\n".join(result)
 
 
 def refresh_block_header(source: str, block: tuple[str, str], exports: str, used_by: str) -> str | None:
@@ -204,21 +301,22 @@ def refresh_block_header(source: str, block: tuple[str, str], exports: str, used
     span = _find_block_header(source, block)
     if span is None:
         return None
-    result: list[str] = []
-    skipping = False
-    for line in source[span[0]:span[1]].split("\n"):
-        match = re.match(r"(\s*(?:--|[#*])?\s*)(exports|used_by|related|wiki|rules|agent|message):", line)
-        if match:
-            skipping = match.group(2) in {"exports", "used_by"}
-            if skipping:
-                value = exports if match.group(2) == "exports" else used_by
-                result.append(f"{match.group(1)}{match.group(2)}: {value}")
-                continue
-        elif not line.strip():
-            skipping = False
-        if not skipping:
-            result.append(line)
-    return source[:span[0]] + "\n".join(result) + source[span[1]:]
+    header = rewrite_structural_fields(source[span[0]:span[1]], exports, used_by, ("--", "#", "*"))
+    return source[:span[0]] + header + source[span[1]:]
+
+
+def refresh_comment_header(source: str, fields: dict[str, str], comment_prefix: str,
+                           exports: str, used_by: str) -> str:
+    """Replace only exports: and used_by: in the comment header that parse_codedna_comment_header found.
+
+    Rules:   fields MUST come from the same source: its _header_start/_header_end locate the block.
+             The comment style is kept: a /** */ header stays a /** */ header.
+    """
+    lines = source.splitlines(keepends=True)
+    start, end = int(fields["_header_start"]), int(fields["_header_end"]) + 1
+    marks = ("/**", "/*", "//", "#", "*", comment_prefix)
+    header = rewrite_structural_fields("".join(lines[start:end]), exports, used_by, marks)
+    return "".join(lines[:start]) + header + "".join(lines[end:])
 
 
 @dataclass
@@ -242,6 +340,7 @@ class LangFileInfo:
     funcs: list["LangFuncInfo"] = field(default_factory=list)  # public funcs for L2 (GATE 3)
     has_codedna: bool = False
     parseable: bool = True
+    default_export: str = ""  # name of the default export, "default" when it has none
 
 
 class LanguageAdapter(ABC):

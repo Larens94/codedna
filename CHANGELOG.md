@@ -4,6 +4,13 @@ All notable changes to CodeDNA will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`codedna refresh` deleted hand-written header lines.** In comment headers (`//`, `#`, `'`, `/** */`) only the last of several `rules:`, `related:`, `agent:` or `message:` lines survived. `refresh` now edits `exports:` and `used_by:` in place, in every language, and leaves every other header line as it was: same text, same order, same comment style. **If you ran `refresh` with 1.3.0 or earlier on files with repeated fields, compare them with git history.** `context` and the hooks also show every repeated rule instead of the last one.
+- `refresh` keeps the text of `exports:` entries that still hold (signature, return type, `default`) and changes only what the code disproves. It no longer adds an empty `message:` line.
+- `verify` no longer reports the second half of a return type (`load(x) -> dict | None`) or a default export (`default function calc(a)`, `default`) as stale, nor `none (note)`.
+- Exports in `.tsx`, `.jsx`, `.js` and `.mjs` files that contain JSX were often invisible, so `refresh` could drop them. After upgrading, `verify` may list exports missing from those headers: `codedna refresh .` adds them.
+
 ### Security
 
 - Removed an API key hardcoded in an experiment script. A test now fails when a tracked file contains something shaped like a credential.
